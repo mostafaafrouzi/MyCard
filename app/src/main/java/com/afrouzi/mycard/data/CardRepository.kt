@@ -20,8 +20,8 @@ class CardRepository(private val dao: CardDao) {
         val now = System.currentTimeMillis()
         val existing = dao.getById(card.id)
         val toSave = if (existing == null) {
-            val minOrder = dao.minSortOrder(card.ownerType) ?: 0
-            card.copy(sortOrder = minOrder - 1, updatedAt = now)
+            val maxOrder = dao.maxSortOrder(card.ownerType) ?: -1
+            card.copy(sortOrder = maxOrder + 1, updatedAt = now)
         } else {
             card.copy(sortOrder = existing.sortOrder, updatedAt = now)
         }

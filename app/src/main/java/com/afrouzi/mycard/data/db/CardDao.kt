@@ -39,8 +39,8 @@ interface CardDao {
     @Query("DELETE FROM cards")
     suspend fun deleteAll()
 
-    @Query("SELECT MIN(sortOrder) FROM cards WHERE ownerType = :type")
-    suspend fun minSortOrder(type: CardOwnerType): Int?
+    @Query("SELECT MAX(sortOrder) FROM cards WHERE ownerType = :type")
+    suspend fun maxSortOrder(type: CardOwnerType): Int?
 
     @Query("UPDATE cards SET sortOrder = :order WHERE id = :id")
     suspend fun updateSortOrder(id: String, order: Int)
