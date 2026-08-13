@@ -81,6 +81,7 @@ import com.afrouzi.mycard.ui.about.AboutScreen
 import com.afrouzi.mycard.ui.cards.CardFormScreen
 import com.afrouzi.mycard.ui.cards.CardsListScreen
 import com.afrouzi.mycard.ui.components.InstagramBottomBar
+import com.afrouzi.mycard.ui.components.LockSuggestionSheetContent
 import com.afrouzi.mycard.ui.components.MainTab
 import com.afrouzi.mycard.ui.lock.LockScreen
 import com.afrouzi.mycard.ui.lock.PinSetupDialogContent
@@ -150,6 +151,10 @@ private fun MyCardAppRoot(app: MyCardApp, activity: MainActivity) {
     var backupPasswordVisible by remember { mutableStateOf(false) }
     var restorePassword by remember { mutableStateOf("") }
     var restorePasswordVisible by remember { mutableStateOf(false) }
+    var showLockSuggestion by remember { mutableStateOf(false) }
+    var offerBiometricAfterPin by remember { mutableStateOf(false) }
+    var showBiometricOffer by remember { mutableStateOf(false) }
+    val lockSuggestionSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     LaunchedEffect(Unit) {
         val s = app.settings.settings.first()
@@ -302,6 +307,14 @@ private fun MyCardAppRoot(app: MyCardApp, activity: MainActivity) {
         }
     }
 
+    fun startLockSetup() {
+        showLockSuggestion = false
+        pinSetupChange = false
+        pinSetupError = null
+        offerBiometricAfterPin = true
+        showPinSetup = true
+    }
+
     fun openExternalUrl(url: String) {
         lockGate.skipNext = true
         activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
@@ -380,6 +393,10 @@ private fun MyCardAppRoot(app: MyCardApp, activity: MainActivity) {
             return@MyCardTheme
         }
 
+        val showLockBanner = !settings.pinEnabled &&
+            !settings.lockBannerDismissed &&
+            (myCards.isNotEmpty() || otherCards.isNotEmpty())
+
         Scaffold(
             snackbarHost = { SnackbarHost(snackbar) },
             bottomBar = {
@@ -425,6 +442,11 @@ private fun MyCardAppRoot(app: MyCardApp, activity: MainActivity) {
                                 settings.compactCardList,
                             groupByBank = com.afrouzi.mycard.experimental.ExperimentalFeatures.UI_ENABLED &&
                                 settings.groupByBankEnabled,
+                            showLockBanner = showLockBanner,
+                            onEnableLock = { startLockSetup() },
+                            onDismissLockBanner = {
+                                scope.launch { app.settings.setLockBannerDismissed(true) }
+                            },
                         )
 
                         MainTab.Others -> CardsListScreen(
@@ -445,6 +467,11 @@ private fun MyCardAppRoot(app: MyCardApp, activity: MainActivity) {
                                 settings.compactCardList,
                             groupByBank = com.afrouzi.mycard.experimental.ExperimentalFeatures.UI_ENABLED &&
                                 settings.groupByBankEnabled,
+                            showLockBanner = showLockBanner,
+                            onEnableLock = { startLockSetup() },
+                            onDismissLockBanner = {
+                                scope.launch { app.settings.setLockBannerDismissed(true) }
+                            },
                         )
 
                         MainTab.Settings -> SettingsScreen(
@@ -548,7 +575,12 @@ private fun MyCardAppRoot(app: MyCardApp, activity: MainActivity) {
                                 formType = null
                                 formCard = null
                                 tab = if (card.ownerType == CardOwnerType.MINE) MainTab.MyCards else MainTab.Others
-                                snackbar.showSnackbar("ذخیره شد")
+                                if (!settings.pinEnabled && !settings.lockPromptShown) {
+                                    app.settings.setLockPromptShown(true)
+                                    showLockSuggestion = true
+                                } else {
+                                    snackbar.showSnackbar("ذخیره شد")
+                                }
                             } else {
                                 snackbar.showSnackbar(result.exceptionOrNull()?.message ?: "خطا")
                             }
@@ -556,6 +588,40 @@ private fun MyCardAppRoot(app: MyCardApp, activity: MainActivity) {
                     },
                 )
             }
+        }
+
+        if (showLockSuggestion) {
+            ModalBottomSheet(
+                onDismissRequest = { showLockSuggestion = false },
+                sheetState = lockSuggestionSheetState,
+            ) {
+                LockSuggestionSheetContent(
+                    onEnable = { startLockSetup() },
+                    onLater = { showLockSuggestion = false },
+                )
+            }
+        }
+
+        if (showBiometricOffer) {
+            AlertDialog(
+                onDismissRequest = { showBiometricOffer = false },
+                title = { Text("ورود با اثر انگشت") },
+                text = {
+                    Text("می‌خواهی به‌جای وارد کردن پین، با اثر انگشت وارد شوی؟ پین همچنان به‌عنوان راه دوم فعال می‌ماند.")
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        showBiometricOffer = false
+                        scope.launch {
+                            app.settings.setBiometricEnabled(true)
+                            snackbar.showSnackbar("ورود با اثر انگشت فعال شد")
+                        }
+                    }) { Text("فعال‌سازی") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { showBiometricOffer = false }) { Text("نه، فقط پین") }
+                },
+            )
         }
 
         pendingDelete?.let { card ->
@@ -579,7 +645,12 @@ private fun MyCardAppRoot(app: MyCardApp, activity: MainActivity) {
         }
 
         if (showPinSetup) {
-            Dialog(onDismissRequest = { showPinSetup = false }) {
+            Dialog(
+                onDismissRequest = {
+                    showPinSetup = false
+                    offerBiometricAfterPin = false
+                },
+            ) {
                 Surface(shape = MaterialTheme.shapes.large, tonalElevation = 6.dp) {
                 PinSetupDialogContent(
                     isChange = pinSetupChange,
@@ -587,6 +658,7 @@ private fun MyCardAppRoot(app: MyCardApp, activity: MainActivity) {
                     onCancel = {
                         showPinSetup = false
                         pinSetupError = null
+                        offerBiometricAfterPin = false
                     },
                     onConfirm = { current, newPin ->
                         if (pinSetupChange) {
@@ -596,11 +668,19 @@ private fun MyCardAppRoot(app: MyCardApp, activity: MainActivity) {
                             }
                         }
                         app.security.setPin(newPin)
+                        val offerBiometric = offerBiometricAfterPin &&
+                            biometricAvailable &&
+                            !settings.biometricEnabled
+                        offerBiometricAfterPin = false
                         scope.launch {
                             app.settings.setPinEnabled(true)
                             showPinSetup = false
                             pinSetupError = null
-                            snackbar.showSnackbar("پین ذخیره شد")
+                            if (offerBiometric) {
+                                showBiometricOffer = true
+                            } else {
+                                snackbar.showSnackbar("پین ذخیره شد")
+                            }
                         }
                     },
                 )

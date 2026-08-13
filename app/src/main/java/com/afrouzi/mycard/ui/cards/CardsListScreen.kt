@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import com.afrouzi.mycard.data.bank.IranianBanks
 import com.afrouzi.mycard.data.model.BankCard
 import com.afrouzi.mycard.ui.components.BankCardItem
+import com.afrouzi.mycard.ui.components.LockSuggestionBanner
 import com.afrouzi.mycard.util.CardFormat
 import kotlinx.coroutines.delay
 import sh.calvin.reorderable.ReorderableItem
@@ -59,6 +60,9 @@ fun CardsListScreen(
     onReorder: (List<BankCard>) -> Unit,
     compact: Boolean = false,
     groupByBank: Boolean = false,
+    showLockBanner: Boolean = false,
+    onEnableLock: () -> Unit = {},
+    onDismissLockBanner: () -> Unit = {},
 ) {
     var searchOpen by remember { mutableStateOf(false) }
     var query by remember { mutableStateOf("") }
@@ -164,6 +168,12 @@ fun CardsListScreen(
                     text = title,
                     style = MaterialTheme.typography.headlineSmall,
                     modifier = Modifier.padding(horizontal = 20.dp, vertical = 16.dp),
+                )
+            }
+            if (showLockBanner && !searchOpen) {
+                LockSuggestionBanner(
+                    onEnable = onEnableLock,
+                    onDismiss = onDismissLockBanner,
                 )
             }
             if (groupByBank && banksInList.isNotEmpty()) {

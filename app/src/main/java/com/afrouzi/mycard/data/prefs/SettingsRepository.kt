@@ -22,6 +22,8 @@ class SettingsRepository(private val context: Context) {
         val groupByBank = booleanPreferencesKey("exp_group_by_bank")
         val compactList = booleanPreferencesKey("exp_compact_list")
         val hapticOnCopy = booleanPreferencesKey("exp_haptic_on_copy")
+        val lockPromptShown = booleanPreferencesKey("lock_prompt_shown")
+        val lockBannerDismissed = booleanPreferencesKey("lock_banner_dismissed")
     }
 
     val settings: Flow<AppSettings> = context.dataStore.data.map { p ->
@@ -42,6 +44,8 @@ class SettingsRepository(private val context: Context) {
             groupByBankEnabled = p[Keys.groupByBank] ?: false,
             compactCardList = p[Keys.compactList] ?: false,
             hapticOnCopy = p[Keys.hapticOnCopy] ?: true,
+            lockPromptShown = p[Keys.lockPromptShown] ?: false,
+            lockBannerDismissed = p[Keys.lockBannerDismissed] ?: false,
         )
     }
 
@@ -83,5 +87,13 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setHapticOnCopy(enabled: Boolean) {
         context.dataStore.edit { it[Keys.hapticOnCopy] = enabled }
+    }
+
+    suspend fun setLockPromptShown(shown: Boolean) {
+        context.dataStore.edit { it[Keys.lockPromptShown] = shown }
+    }
+
+    suspend fun setLockBannerDismissed(dismissed: Boolean) {
+        context.dataStore.edit { it[Keys.lockBannerDismissed] = dismissed }
     }
 }

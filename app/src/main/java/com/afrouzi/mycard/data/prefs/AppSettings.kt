@@ -15,4 +15,8 @@ data class AppSettings(
     val groupByBankEnabled: Boolean = false,
     val compactCardList: Boolean = false,
     val hapticOnCopy: Boolean = true,
+    /** One-time sheet offering app lock, shown after the user saves their first card. */
+    val lockPromptShown: Boolean = false,
+    /** Banner above the card list, kept until the user enables a lock or closes it. */
+    val lockBannerDismissed: Boolean = false,
 )
