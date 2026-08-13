@@ -179,7 +179,7 @@ fun SettingsScreen(
                 )
                 SwitchRow(
                     title = "لیست فشرده",
-                    subtitle = "در هر صفحه کارت‌های بیشتری دیده می‌شود. شبا و CVV2 با ضربه روی کارت باز می‌شوند.",
+                    subtitle = "هر کارت در یک سطر خلاصه می‌شود؛ با ضربه روی سطر، همهٔ جزئیات باز می‌شود.",
                     checked = settings.compactCardList,
                     onChecked = onToggleCompactList,
                 )

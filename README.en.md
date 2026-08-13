@@ -1,108 +1,217 @@
-# Kart-e Man | کارت من
+# MyCard
 
-[🇮🇷 فارسی](README.md) | [🇺🇸 English](README.en.md)
+[فارسی](README.md) · **English**
 
-An Android app for managing Iranian bank cards — **fully offline**, no ads, no tracking.
+An Android app for keeping Iranian bank card numbers, IBANs (Sheba) and account numbers — entirely on your own phone, with no network access whatsoever.
 
-Current version: **1.0.0** (`versionCode` 1)
+Every time someone asks for your card number, or you need to dig up the IBAN of an account, you end up scrolling through old chats and notes. MyCard keeps all of it in one encrypted place on your device: one tap to copy, one button to share.
+
+`Version 1.0.0` · Android 8 (API 26)+ · MIT
+
+> The app's interface is Persian-only. This README is in English for developers.
 
 ---
 
-## Features
+## What it does
 
-- **My Cards** (with CVV2 & expiry) and **Others' Cards**
-- Bank detection from BIN, brand color, and bank badge; unknown banks use a building icon
-- Tap card number / IBAN / account / CVV2 to **copy**; optional short haptic
-- **Share** via the Android system sheet
-- **Search** from the FAB; Back hides the keyboard first, then closes search
-- **Drag-and-drop reorder** (order is persisted)
-- **PIN** + **fingerprint** unlock; lock when the app goes to the background
-- Encrypted Room DB (SQLCipher) + encrypted `.mycard` backup (optional password)
-- Light / Dark / System theme
-- **Iran Yekan** & **Iran Sans** fonts (switchable)
-- Digits stay ASCII in data, copy, and share; Persian look via FaNum fonts
-- Expiry and CVV2 values are LTR; the CVV2 visibility toggle sits to the left of the value
-- Expiry month must be 1–12; filling month or year requires both
+### Two separate sections
 
-### Experimental (off by default, in Settings)
+**My Cards** is where you store your own cards with full details, including CVV2 and expiry date. **Others' Cards** is for numbers you only ever need in order to send money — no CVV2 or expiry fields there, because you don't need them.
 
-- Local expiry reminders (no internet; needs notification permission)
-- Group and filter by bank
-- Compact list (tap a row to expand details)
+### Automatic bank detection
+
+Type the first six digits and the bank is identified, with its logo and brand color applied to the card. If a number isn't recognized, pick the bank from the list.
+
+The list currently covers **45 Iranian banks, credit institutions and neo-banks**, 39 of which are detected automatically by BIN. Neo-banks (Blu, WePod, Hi-Bank, Bankino, Banket, Metabank, Digipay) are shown nested under their parent bank.
+
+### Copy and share
+
+Tap any value to copy it: card number, IBAN, account number, CVV2. What lands on the clipboard is always plain ASCII digits with no spaces or dashes, so it pastes correctly into any app. On Android 13+ the clipboard entry is flagged as sensitive so its contents don't appear in the clipboard preview toast.
+
+The share button sends the card's details as clean formatted text to WhatsApp, Telegram or anything else. **CVV2 and expiry date are never included in shared text.**
+
+CVV2 is masked by default. Tapping the eye icon reveals it; tapping again copies it and re-hides it.
+
+### Finding and arranging
+
+Search matches on cardholder name, bank name, card number, IBAN and account number. You can also long-press and drag cards into whatever order you like — the order is persisted.
+
+### Security
+
+- **PIN** (4–8 digits) and **fingerprint** unlock
+- The app locks as soon as it goes to the background
+- Screenshots and recent-apps previews are blocked (`FLAG_SECURE`)
+- The database is encrypted with **SQLCipher**; its key lives in `EncryptedSharedPreferences` backed by the Android Keystore
+- The PIN is hashed with PBKDF2 and a random salt — the PIN itself is never stored
+
+### Backup
+
+Settings lets you export a `.mycard` file containing all cards and appearance preferences. The file is encrypted with AES-256-GCM using a key derived via PBKDF2 (120,000 iterations).
+
+> **Important:** if you set a password, the key is derived from it and the file is genuinely protected. If you don't, the file is still encrypted but the key is embedded in the app — meaning anyone with the app can open it. So if you plan to store the file in cloud storage or send it through a messenger, **set a password.**
+
+Restoring replaces your entire card list with the contents of the file. PIN and biometric settings are not restored and must be set up again, because the PIN hash is deliberately never written to the backup.
+
+### Appearance
+
+- Light, dark, or follow-system theme
+- Choice of **Iran Yekan X** or **Iran Sans X** typeface
+- Persian or Latin digits, configured independently for the UI and for card numbers (defaults: Persian for the UI, Latin for card numbers). This only affects rendering — stored, copied and shared data is always ASCII digits.
+
+### Experimental features
+
+Found under "Experimental" in Settings:
+
+| Feature | What it does | Default |
+|---|---|---|
+| Expiry reminders | Local notification for cards expiring within a month | Off |
+| Group by bank | Groups cards under bank headers with a per-bank filter | Off |
+| Compact list | Collapses each card to a single row that expands on tap | Off |
+| Haptic on copy | Short tactile feedback after copying | On |
+
+Expiry reminders are fully local: WorkManager runs a daily check and no request ever leaves the device.
 
 ---
 
 ## Privacy
 
-No `INTERNET` permission. No analytics. Android cloud backup disabled. Storage access only via SAF when backing up or restoring.
+**The app does not declare the `INTERNET` permission.** It physically cannot send anything anywhere — you can verify this in `AndroidManifest.xml`.
 
----
+- No ads, no analytics, no tracking SDKs
+- Android cloud backup is deliberately disabled (`allowBackup="false"`) so card data never reaches Google's servers
+- No storage permissions are requested; backup files are written through the system file picker (SAF)
 
-## Permissions
+### Permissions requested
 
 | Permission | Why | When |
-|------------|-----|------|
-| `USE_BIOMETRIC` | Fingerprint unlock | Only if the user enables it |
-| `VIBRATE` | Haptic on copy | If haptic copy is on |
-| `POST_NOTIFICATIONS` | Expiry reminders | Only if the experimental toggle is on |
-| `RECEIVE_BOOT_COMPLETED` | Reschedule reminders after reboot | Only if reminders are on |
+|---|---|---|
+| `USE_BIOMETRIC` | Fingerprint unlock | Only if you enable it |
+| `VIBRATE` | Short buzz after copying | Only if haptic-on-copy is on |
+| `POST_NOTIFICATIONS` | Expiry reminder notifications | Only if you enable reminders |
+| `RECEIVE_BOOT_COMPLETED` | Reschedule the reminder check after a reboot | Only if reminders are on |
 
 ---
 
-## Get the app
+## Download
 
-- **GitHub Releases:** [github.com/mostafaafrouzi/MyCard/releases](https://github.com/mostafaafrouzi/MyCard/releases)
-- **Cafe Bazaar:** after the first store upload, using this same signing key
-- **Google Play:** after uploading the signed AAB
+- **GitHub Releases** — [latest release](https://github.com/mostafaafrouzi/MyCard/releases/latest)
+- **Cafe Bazaar** — coming soon
+- **Google Play** — coming soon
 
 ---
 
 ## Changelog
 
-### v1.0.0
+### 1.0.0
 
-Initial public release: my/others cards, copy & share, PIN/biometric lock, `.mycard` backup, theme & fonts, encrypted DB, search, drag-and-drop reorder, and experimental expiry reminders / group-by-bank / compact list.
+First public release. Everything described above ships in this version:
+
+- Separate sections for your own cards and other people's cards
+- Automatic BIN-based bank detection with brand logos and colors for 45 banks and neo-banks
+- Four-box card number entry with auto-advance, full-number paste support, and backspace that crosses box boundaries
+- One-tap copy, share without CVV2 or expiry, masked CVV2
+- Search across every field, plus manual drag-to-reorder
+- PIN and fingerprint lock, automatic lock in the background, screenshot blocking
+- SQLCipher-encrypted database
+- `.mycard` backup and restore with an optional password
+- Light/dark/system theme, two typefaces, independent Persian/Latin digit settings
+- Four experimental features: expiry reminders, group by bank, compact list, haptic on copy
 
 ---
 
-## Build
+## Development
+
+### Stack
+
+Kotlin · Jetpack Compose · Material 3 · Room + SQLCipher · DataStore · BiometricPrompt · WorkManager
+
+| | |
+|---|---|
+| Package | `com.afrouzi.mycard` |
+| minSdk / targetSdk / compileSdk | 26 / 35 / 35 |
+| AGP / Kotlin | 8.7.3 / 2.0.21 |
+| versionName / versionCode | 1.0.0 / 1 |
+
+### Project layout
+
+```
+app/src/main/java/com/afrouzi/mycard/
+├── data/
+│   ├── bank/          bank list and BIN detection
+│   ├── backup/        .mycard container reader/writer
+│   ├── db/            Room + SQLCipher setup
+│   ├── model/         BankCard entity
+│   └── prefs/         DataStore-backed settings
+├── reminders/         expiry reminders via WorkManager
+├── security/          PIN hashing and database key
+├── ui/                Compose screens and components
+└── util/              number formatting, digit rendering, share text
+```
+
+### Building
 
 ```bash
+git clone https://github.com/mostafaafrouzi/MyCard.git
+cd MyCard
 ./gradlew assembleDebug
 ```
 
-Local release (needs `keystore.properties` in the repo root; copy `keystore.properties.example`):
+For a locally signed release build, create `keystore.properties` in the project root (it is gitignored and must never be committed):
+
+```properties
+storeFile=keystore/mycard-release.jks
+storePassword=...
+keyAlias=...
+keyPassword=...
+```
+
+Then:
 
 ```bash
 ./gradlew assembleRelease bundleRelease
 ```
 
-- **APK** for Cafe Bazaar and sideload
-- **AAB** for Google Play Console
+The APK is for direct installation and Cafe Bazaar; the AAB is for the Google Play Console. Without `keystore.properties` the release build is produced unsigned.
 
-## Release
+### Release automation
 
-`.github/workflows/release.yml` runs on `v*` tags, signs APK + AAB with your upload key, and creates a GitHub Release.
+`.github/workflows/release.yml` runs on any `v*` tag push. It signs the APK and AAB with the project key, verifies both with `apksigner` and `jarsigner`, and publishes a GitHub release.
 
-Secrets: `KEYSTORE_BASE64`, `KEYSTORE_PASSWORD`, `KEY_PASSWORD`, `KEY_ALIAS`
+Required repository secrets:
+
+| Secret | Contents |
+|---|---|
+| `KEYSTORE_BASE64` | The `.jks` file, base64-encoded |
+| `KEYSTORE_PASSWORD` | Keystore password |
+| `KEY_ALIAS` | Key alias |
+| `KEY_PASSWORD` | Key password |
 
 ```bash
-git tag -a v1.0.0 -m "Release version 1.0.0"
+git tag -a v1.0.0 -m "Release 1.0.0"
 git push origin v1.0.0
 ```
 
-The keystore is not in git. Back up your local `keystore/` folder securely.
+The signing key is not in the repository and never should be. Keep a secure backup of the `.jks` file and its passwords — lose them and you can no longer ship updates for this application ID.
 
-## Developer
+### Fonts
+
+The app uses the **Iran Yekan X** and **Iran Sans X** families. The license text is in `app/src/main/assets/fontiran/`. If you intend to reuse this project commercially, review the font license separately.
+
+---
+
+## Author
 
 **Mostafa Afrouzi**
 
-- [GitHub](https://github.com/mostafaafrouzi)
-- [LinkedIn](https://linkedin.com/in/mostafaafrouzi)
-- Website (Persian, UTM) — [afrouzi.ir](https://afrouzi.ir/?utm_source=github&utm_medium=readme_en&utm_campaign=mycard)
-- Website (English, UTM) — [afrouzi.ir/en](https://afrouzi.ir/en/?utm_source=github&utm_medium=readme_en&utm_campaign=mycard)
-- Cafe Bazaar developer page — [cafebazaar.ir/developer/057657612999](https://cafebazaar.ir/developer/057657612999)
+- Website — [afrouzi.ir/en](https://afrouzi.ir/en/?utm_source=github&utm_medium=readme_en&utm_campaign=mycard)
+- GitHub — [github.com/mostafaafrouzi](https://github.com/mostafaafrouzi)
+- LinkedIn — [linkedin.com/in/mostafaafrouzi](https://linkedin.com/in/mostafaafrouzi)
+- Other apps on Cafe Bazaar — [cafebazaar.ir/developer/057657612999](https://cafebazaar.ir/developer/057657612999)
+
+## Contributing
+
+Issues and pull requests are welcome. If a bank is missing or a BIN is wrong, edit `data/bank/IranianBanks.kt`.
 
 ## License
 
-MIT
+MIT — see [LICENSE](LICENSE)

@@ -17,7 +17,6 @@ local.properties
 *.properties
 !gradle.properties
 !gradle/wrapper/gradle-wrapper.properties
-!keystore.properties.example
 .navigation/
 captures/
 *.iml
