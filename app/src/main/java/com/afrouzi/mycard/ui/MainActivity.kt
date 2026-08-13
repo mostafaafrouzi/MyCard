@@ -28,9 +28,16 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Visibility
+import androidx.compose.material.icons.outlined.VisibilityOff
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.CircularProgressIndicator
@@ -51,6 +58,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
@@ -136,7 +146,10 @@ private fun MyCardAppRoot(app: MyCardApp, activity: MainActivity) {
     var restorePasswordDialog by remember { mutableStateOf(false) }
     var pendingRestoreBytes by remember { mutableStateOf<ByteArray?>(null) }
     var backupPassword by remember { mutableStateOf("") }
+    var backupPasswordRepeat by remember { mutableStateOf("") }
+    var backupPasswordVisible by remember { mutableStateOf(false) }
     var restorePassword by remember { mutableStateOf("") }
+    var restorePasswordVisible by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         val s = app.settings.settings.first()
@@ -199,13 +212,13 @@ private fun MyCardAppRoot(app: MyCardApp, activity: MainActivity) {
             try {
                 val cards = withContext(Dispatchers.IO) { app.cards.getAll() }
                 val currentSettings = app.settings.settings.first()
-                val pwd = backupPassword.ifBlank { null }
-                val bytes = BackupManager.export(cards, currentSettings, pwd)
+                val bytes = BackupManager.export(cards, currentSettings, backupPassword)
                 withContext(Dispatchers.IO) {
                     activity.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
                 }
                 backupPassword = ""
-                snackbar.showSnackbar("بکاپ ذخیره شد")
+                backupPasswordRepeat = ""
+                snackbar.showSnackbar("بکاپ رمزگذاری‌شده ذخیره شد")
             } catch (e: Exception) {
                 snackbar.showSnackbar(e.message ?: "خطا در بکاپ")
             }
@@ -221,11 +234,15 @@ private fun MyCardAppRoot(app: MyCardApp, activity: MainActivity) {
                 val bytes = withContext(Dispatchers.IO) {
                     activity.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                 } ?: return@launch
-                if (BackupManager.isPasswordProtected(bytes)) {
-                    pendingRestoreBytes = bytes
-                    restorePasswordDialog = true
-                } else {
-                    restoreBackup(app, bytes, null, snackbar)
+                when {
+                    !BackupManager.isMyCardFile(bytes) ->
+                        snackbar.showSnackbar("این فایل متعلق به کارت من نیست")
+                    !BackupManager.isPasswordProtected(bytes) ->
+                        snackbar.showSnackbar("این فایل رمز ندارد و قابل بازگردانی نیست")
+                    else -> {
+                        pendingRestoreBytes = bytes
+                        restorePasswordDialog = true
+                    }
                 }
             } catch (e: Exception) {
                 snackbar.showSnackbar(e.message ?: "خطا در بازگردانی")
@@ -593,27 +610,69 @@ private fun MyCardAppRoot(app: MyCardApp, activity: MainActivity) {
         }
 
         if (backupPasswordDialog) {
+            val tooShort = backupPassword.length < BackupManager.MIN_PASSWORD_LENGTH
+            val mismatch = backupPasswordRepeat.isNotEmpty() && backupPassword != backupPasswordRepeat
+            val canContinue = !tooShort && backupPassword == backupPasswordRepeat
+
+            fun closeBackupDialog() {
+                backupPasswordDialog = false
+                backupPassword = ""
+                backupPasswordRepeat = ""
+                backupPasswordVisible = false
+            }
+
             AlertDialog(
-                onDismissRequest = { backupPasswordDialog = false },
-                title = { Text("رمز بکاپ (اختیاری)") },
+                onDismissRequest = { closeBackupDialog() },
+                title = { Text("رمز فایل پشتیبان") },
                 text = {
-                    TextField(
-                        value = backupPassword,
-                        onValueChange = { backupPassword = it },
-                        label = { Text("رمز یا خالی برای بدون رمز") },
-                        singleLine = true,
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Text(
+                            "فایل پشتیبان شامل شماره کارت‌ها و CVV2 است، پس حتماً با رمز ساخته می‌شود.",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        PasswordField(
+                            value = backupPassword,
+                            onValueChange = { backupPassword = it },
+                            label = "رمز (حداقل ${BackupManager.MIN_PASSWORD_LENGTH} نویسه)",
+                            visible = backupPasswordVisible,
+                            onToggleVisible = { backupPasswordVisible = !backupPasswordVisible },
+                        )
+                        PasswordField(
+                            value = backupPasswordRepeat,
+                            onValueChange = { backupPasswordRepeat = it },
+                            label = "تکرار رمز",
+                            visible = backupPasswordVisible,
+                            onToggleVisible = { backupPasswordVisible = !backupPasswordVisible },
+                            isError = mismatch,
+                        )
+                        if (mismatch) {
+                            Text(
+                                "تکرار رمز مطابقت ندارد",
+                                color = MaterialTheme.colorScheme.error,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
+                        Text(
+                            "این رمز را جایی امن نگه دارید. اگر فراموش شود، هیچ راهی برای باز کردن فایل وجود ندارد.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
                 },
                 confirmButton = {
-                    TextButton(onClick = {
-                        backupPasswordDialog = false
-                        val name = "mycard-backup-${SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())}.mycard"
-                        lockGate.skipNext = true
-                        createBackupLauncher.launch(name)
-                    }) { Text("ادامه") }
+                    TextButton(
+                        enabled = canContinue,
+                        onClick = {
+                            backupPasswordDialog = false
+                            backupPasswordVisible = false
+                            val name = "mycard-backup-${SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())}.mycard"
+                            lockGate.skipNext = true
+                            createBackupLauncher.launch(name)
+                        },
+                    ) { Text("ادامه") }
                 },
                 dismissButton = {
-                    TextButton(onClick = { backupPasswordDialog = false }) { Text("انصراف") }
+                    TextButton(onClick = { closeBackupDialog() }) { Text("انصراف") }
                 },
             )
         }
@@ -679,43 +738,46 @@ private fun MyCardAppRoot(app: MyCardApp, activity: MainActivity) {
         }
 
         if (restorePasswordDialog) {
+            fun closeRestoreDialog() {
+                restorePasswordDialog = false
+                pendingRestoreBytes = null
+                restorePassword = ""
+                restorePasswordVisible = false
+            }
+
             AlertDialog(
-                onDismissRequest = {
-                    restorePasswordDialog = false
-                    pendingRestoreBytes = null
-                },
-                title = { Text("رمز بکاپ") },
+                onDismissRequest = { closeRestoreDialog() },
+                title = { Text("رمز فایل پشتیبان") },
                 text = {
-                    TextField(
+                    PasswordField(
                         value = restorePassword,
                         onValueChange = { restorePassword = it },
-                        label = { Text("رمز فایل") },
-                        singleLine = true,
+                        label = "رمز فایل",
+                        visible = restorePasswordVisible,
+                        onToggleVisible = { restorePasswordVisible = !restorePasswordVisible },
                     )
                 },
                 confirmButton = {
-                    TextButton(onClick = {
-                        val bytes = pendingRestoreBytes
-                        restorePasswordDialog = false
-                        pendingRestoreBytes = null
-                        if (bytes != null) {
-                            scope.launch {
-                                try {
-                                    restoreBackup(app, bytes, restorePassword, snackbar)
-                                } catch (e: Exception) {
-                                    snackbar.showSnackbar(e.message ?: "خطا در بازگردانی")
-                                } finally {
-                                    restorePassword = ""
+                    TextButton(
+                        enabled = restorePassword.isNotBlank(),
+                        onClick = {
+                            val bytes = pendingRestoreBytes
+                            val password = restorePassword
+                            closeRestoreDialog()
+                            if (bytes != null) {
+                                scope.launch {
+                                    try {
+                                        restoreBackup(app, bytes, password, snackbar)
+                                    } catch (e: Exception) {
+                                        snackbar.showSnackbar(e.message ?: "خطا در بازگردانی")
+                                    }
                                 }
                             }
-                        }
-                    }) { Text("بازگردانی") }
+                        },
+                    ) { Text("بازگردانی") }
                 },
                 dismissButton = {
-                    TextButton(onClick = {
-                        restorePasswordDialog = false
-                        pendingRestoreBytes = null
-                    }) { Text("انصراف") }
+                    TextButton(onClick = { closeRestoreDialog() }) { Text("انصراف") }
                 },
             )
         }
@@ -725,7 +787,7 @@ private fun MyCardAppRoot(app: MyCardApp, activity: MainActivity) {
 private suspend fun restoreBackup(
     app: MyCardApp,
     bytes: ByteArray,
-    password: String?,
+    password: String,
     snackbar: SnackbarHostState,
 ) {
     val payload = withContext(Dispatchers.IO) { BackupManager.import(bytes, password) }
@@ -747,4 +809,33 @@ private suspend fun restoreBackup(
         com.afrouzi.mycard.reminders.ExpiryReminderScheduler.cancel(app)
     }
     snackbar.showSnackbar("بازگردانی انجام شد")
+}
+
+@Composable
+private fun PasswordField(
+    value: String,
+    onValueChange: (String) -> Unit,
+    label: String,
+    visible: Boolean,
+    onToggleVisible: () -> Unit,
+    isError: Boolean = false,
+) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        label = { Text(label) },
+        singleLine = true,
+        isError = isError,
+        visualTransformation = if (visible) VisualTransformation.None else PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        trailingIcon = {
+            IconButton(onClick = onToggleVisible) {
+                Icon(
+                    imageVector = if (visible) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
+                    contentDescription = if (visible) "پنهان کردن رمز" else "نمایش رمز",
+                )
+            }
+        },
+        modifier = Modifier.fillMaxWidth(),
+    )
 }

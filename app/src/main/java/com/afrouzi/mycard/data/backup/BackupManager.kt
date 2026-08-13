@@ -20,17 +20,27 @@ import javax.crypto.spec.SecretKeySpec
  * Custom .mycard container:
  * MAGIC(6) | version(1) | flags(1) | salt(16) | iv(12) | ciphertext
  * flags bit0 = password-protected
+ *
+ * A backup holds full card numbers and CVV2 codes, so the container is only ever
+ * written with a user-supplied password. Deriving the key from a constant baked
+ * into the APK would make the file readable by anyone who has the app.
  */
 object BackupManager {
     private val MAGIC = byteArrayOf('M'.code.toByte(), 'Y'.code.toByte(), 'C'.code.toByte(), 'R'.code.toByte(), 'D'.code.toByte(), '1'.code.toByte())
     private const val VERSION: Byte = 1
     private const val FLAG_PASSWORD: Int = 1
+    private const val HEADER_SIZE = 36
+
+    const val MIN_PASSWORD_LENGTH = 6
 
     fun export(
         cards: List<BankCard>,
         settings: AppSettings,
-        password: String?,
+        password: String,
     ): ByteArray {
+        require(password.length >= MIN_PASSWORD_LENGTH) {
+            "رمز بکاپ باید حداقل $MIN_PASSWORD_LENGTH نویسه باشد"
+        }
         val payload = JSONObject().apply {
             put("app", "mycard")
             put("version", 1)
@@ -44,16 +54,15 @@ object BackupManager {
         val compressed = gzip(payload)
         val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
         val iv = ByteArray(12).also { SecureRandom().nextBytes(it) }
-        val key = deriveKey(password.orEmpty().ifBlank { DEFAULT_APP_SECRET }, salt)
+        val key = deriveKey(password, salt)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
         cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(128, iv))
         val encrypted = cipher.doFinal(compressed)
 
-        val flags = if (!password.isNullOrBlank()) FLAG_PASSWORD else 0
         return ByteArrayOutputStream().use { out ->
             out.write(MAGIC)
             out.write(VERSION.toInt())
-            out.write(flags)
+            out.write(FLAG_PASSWORD)
             out.write(salt)
             out.write(iv)
             out.write(encrypted)
@@ -61,36 +70,30 @@ object BackupManager {
         }
     }
 
-    fun import(bytes: ByteArray, password: String?): BackupPayload {
-        require(bytes.size > 36) { "فایل بکاپ نامعتبر است" }
-        require(bytes.copyOfRange(0, 6).contentEquals(MAGIC)) { "فرمت فایل متعلق به کارت من نیست" }
-        val flags = bytes[7].toInt() and 0xFF
-        val needsPassword = flags and FLAG_PASSWORD != 0
-        if (needsPassword && password.isNullOrBlank()) {
-            throw PasswordRequiredException()
-        }
+    fun import(bytes: ByteArray, password: String): BackupPayload {
+        require(isMyCardFile(bytes)) { "فرمت فایل متعلق به کارت من نیست" }
+        require(isPasswordProtected(bytes)) { "این فایل رمز ندارد و قابل بازگردانی نیست" }
+        if (password.isBlank()) throw PasswordRequiredException()
+
         val salt = bytes.copyOfRange(8, 24)
-        val iv = bytes.copyOfRange(24, 36)
-        val encrypted = bytes.copyOfRange(36, bytes.size)
-        val key = deriveKey(
-            if (needsPassword) password!! else DEFAULT_APP_SECRET,
-            salt,
-        )
+        val iv = bytes.copyOfRange(24, HEADER_SIZE)
+        val encrypted = bytes.copyOfRange(HEADER_SIZE, bytes.size)
         val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-        cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv))
+        cipher.init(Cipher.DECRYPT_MODE, deriveKey(password, salt), GCMParameterSpec(128, iv))
         val compressed = try {
             cipher.doFinal(encrypted)
         } catch (_: Exception) {
-            throw IllegalArgumentException(if (needsPassword) "رمز بکاپ نادرست است" else "فایل بکاپ آسیب دیده است")
+            throw IllegalArgumentException("رمز بکاپ نادرست است یا فایل آسیب دیده است")
         }
         val json = String(gunzip(compressed), Charsets.UTF_8)
         return parsePayload(JSONObject(json))
     }
 
-    fun isPasswordProtected(bytes: ByteArray): Boolean {
-        if (bytes.size < 8 || !bytes.copyOfRange(0, 6).contentEquals(MAGIC)) return false
-        return (bytes[7].toInt() and FLAG_PASSWORD) != 0
-    }
+    fun isMyCardFile(bytes: ByteArray): Boolean =
+        bytes.size > HEADER_SIZE && bytes.copyOfRange(0, 6).contentEquals(MAGIC)
+
+    fun isPasswordProtected(bytes: ByteArray): Boolean =
+        isMyCardFile(bytes) && (bytes[7].toInt() and FLAG_PASSWORD) != 0
 
     private fun deriveKey(password: String, salt: ByteArray): SecretKeySpec {
         val spec = PBEKeySpec(password.toCharArray(), salt, 120_000, 256)
@@ -124,13 +127,13 @@ object BackupManager {
         put("sortOrder", card.sortOrder)
     }
 
+    /** Lock settings are deliberately left out: the PIN hash never leaves the device, so a
+     *  restored `pinEnabled` flag would lock the user out of an app with no PIN to enter. */
     private fun settingsToJson(s: AppSettings) = JSONObject().apply {
         put("themeMode", s.themeMode.name)
         put("font", s.font.name)
         put("generalDigits", s.generalDigits.name)
         put("cardNumberDigits", s.cardNumberDigits.name)
-        put("pinEnabled", s.pinEnabled)
-        put("biometricEnabled", s.biometricEnabled)
         put("expiryReminderEnabled", s.expiryReminderEnabled)
         put("groupByBankEnabled", s.groupByBankEnabled)
         put("compactCardList", s.compactCardList)
@@ -177,8 +180,6 @@ object BackupManager {
                 cardNumberDigits = runCatching {
                     com.afrouzi.mycard.data.prefs.DigitStyle.valueOf(settingsJson.getString("cardNumberDigits"))
                 }.getOrDefault(com.afrouzi.mycard.data.prefs.DigitStyle.ENGLISH),
-                pinEnabled = settingsJson.optBoolean("pinEnabled", false),
-                biometricEnabled = settingsJson.optBoolean("biometricEnabled", false),
                 expiryReminderEnabled = settingsJson.optBoolean("expiryReminderEnabled", false),
                 groupByBankEnabled = settingsJson.optBoolean("groupByBankEnabled", false),
                 compactCardList = settingsJson.optBoolean("compactCardList", false),
@@ -187,8 +188,6 @@ object BackupManager {
         } else AppSettings()
         return BackupPayload(cards, settings)
     }
-
-    private const val DEFAULT_APP_SECRET = "MyCard.Offline.Container.v1"
 
     class PasswordRequiredException : Exception("password_required")
 }

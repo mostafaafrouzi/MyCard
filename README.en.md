@@ -46,11 +46,13 @@ Search matches on cardholder name, bank name, card number, IBAN and account numb
 
 ### Backup
 
-Settings lets you export a `.mycard` file containing all cards and appearance preferences. The file is encrypted with AES-256-GCM using a key derived via PBKDF2 (120,000 iterations).
+Settings lets you export a `.mycard` file containing all cards and appearance preferences. The file is encrypted with AES-256-GCM using a key derived from your password via PBKDF2 with 120,000 iterations.
 
-> **Important:** if you set a password, the key is derived from it and the file is genuinely protected. If you don't, the file is still encrypted but the key is embedded in the app — meaning anyone with the app can open it. So if you plan to store the file in cloud storage or send it through a messenger, **set a password.**
+**A password is mandatory** (minimum 6 characters). Since a backup contains full card numbers and CVV2 codes, the app will not write one without a password — the alternative would be deriving the key from a constant baked into the APK, which would let anyone with the app open the file.
 
-Restoring replaces your entire card list with the contents of the file. PIN and biometric settings are not restored and must be set up again, because the PIN hash is deliberately never written to the backup.
+> Keep the password somewhere safe. The key is derived from it and nothing else, so a forgotten password means the file cannot be opened by anyone, including us.
+
+Restoring replaces your entire card list with the contents of the file. PIN and biometric settings are never written to the backup and must be set up again afterwards. That is deliberate: the PIN hash never leaves the device, so restoring only the "lock enabled" flag would leave you behind a lock with no PIN to enter.
 
 ### Appearance
 
@@ -147,6 +149,10 @@ app/src/main/java/com/afrouzi/mycard/
 ├── ui/                Compose screens and components
 └── util/              number formatting, digit rendering, share text
 ```
+
+### Database and migrations
+
+Room schemas are exported to `app/schemas/` and committed, and there is no `fallbackToDestructiveMigration` anywhere in the code. If the database version is bumped without a matching migration, opening the database fails loudly — on purpose — rather than silently wiping the user's cards. Whenever you change the `BankCard` entity, bump `version` and add the new migration to `ALL_MIGRATIONS` in `AppDatabase.kt`.
 
 ### Building
 

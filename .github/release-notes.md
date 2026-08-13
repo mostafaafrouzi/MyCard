@@ -16,7 +16,7 @@
 - ورود با پین و اثر انگشت، قفل خودکار به محض رفتن برنامه به پس‌زمینه
 - مسدود کردن اسکرین‌شات و پیش‌نمایش در فهرست برنامه‌های اخیر
 - پایگاه‌دادهٔ رمزنگاری‌شده با SQLCipher و کلید نگه‌داری‌شده در ناحیهٔ امن دستگاه
-- بکاپ و بازگردانی با فایل `.mycard` رمزنگاری‌شده (AES-256-GCM) و رمز اختیاری
+- بکاپ و بازگردانی با فایل `.mycard` رمزنگاری‌شده (AES-256-GCM)؛ گذاشتن رمز اجباری است تا فایل بدون رمز شما باز نشود
 
 **ظاهر و راحتی**
 - تم روشن، تاریک یا مطابق دستگاه؛ فونت ایران‌یکان X و ایران‌سنس X
@@ -47,7 +47,7 @@ The first public release of **MyCard** — an app for keeping Iranian bank card 
 - PIN and fingerprint unlock, with automatic locking the moment the app is backgrounded
 - Screenshots and recent-apps previews blocked
 - SQLCipher-encrypted database with its key held in the Android Keystore–backed secure store
-- Encrypted `.mycard` backup and restore (AES-256-GCM) with an optional password
+- Encrypted `.mycard` backup and restore (AES-256-GCM); a password is required, so no backup is ever readable without it
 
 **Appearance and convenience**
 - Light, dark or follow-system theme; Iran Yekan X and Iran Sans X typefaces

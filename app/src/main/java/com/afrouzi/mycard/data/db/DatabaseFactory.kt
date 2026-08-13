@@ -19,8 +19,7 @@ object DatabaseFactory {
         val factory = SupportOpenHelperFactory(passphrase.copyOf())
         return Room.databaseBuilder(context, AppDatabase::class.java, ENCRYPTED_NAME)
             .openHelperFactory(factory)
-            .addMigrations(MIGRATION_1_2)
-            .fallbackToDestructiveMigration()
+            .addMigrations(*ALL_MIGRATIONS)
             .build()
     }
 
@@ -36,8 +35,7 @@ object DatabaseFactory {
         }
 
         val plainDb = Room.databaseBuilder(context, AppDatabase::class.java, LEGACY_PLAIN_NAME)
-            .addMigrations(MIGRATION_1_2)
-            .fallbackToDestructiveMigration()
+            .addMigrations(*ALL_MIGRATIONS)
             .build()
         try {
             val cards = runBlocking { plainDb.cardDao().getAll() }
@@ -45,8 +43,7 @@ object DatabaseFactory {
             val factory = SupportOpenHelperFactory(passphrase.copyOf())
             val encDb = Room.databaseBuilder(context, AppDatabase::class.java, ENCRYPTED_NAME)
                 .openHelperFactory(factory)
-                .addMigrations(MIGRATION_1_2)
-                .fallbackToDestructiveMigration()
+                .addMigrations(*ALL_MIGRATIONS)
                 .build()
             try {
                 if (cards.isNotEmpty()) {

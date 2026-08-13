@@ -35,7 +35,13 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
     }
 }
 
-@Database(entities = [BankCard::class], version = 2, exportSchema = false)
+/**
+ * Every schema bump needs a migration added to [ALL_MIGRATIONS]. There is deliberately no
+ * destructive fallback: losing a user's cards silently on upgrade is worse than failing loudly.
+ */
+val ALL_MIGRATIONS = arrayOf(MIGRATION_1_2)
+
+@Database(entities = [BankCard::class], version = 2, exportSchema = true)
 @TypeConverters(Converters::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun cardDao(): CardDao
