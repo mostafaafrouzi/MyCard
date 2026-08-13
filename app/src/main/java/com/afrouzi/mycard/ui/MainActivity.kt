@@ -1,0 +1,750 @@
+package com.afrouzi.mycard.ui
+
+import android.content.ClipData
+import android.content.ClipDescription
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Bundle
+import android.os.VibratorManager
+import android.os.Vibrator
+import android.os.VibrationEffect
+import android.os.PersistableBundle
+import android.os.Build
+import android.view.WindowManager
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.enableEdgeToEdge
+import androidx.appcompat.app.AppCompatActivity
+import androidx.biometric.BiometricManager
+import androidx.biometric.BiometricPrompt
+import androidx.compose.foundation.layout.Box
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Surface
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.core.content.ContextCompat
+import androidx.core.os.LocaleListCompat
+import androidx.appcompat.app.AppCompatDelegate
+import com.afrouzi.mycard.MyCardApp
+import com.afrouzi.mycard.data.backup.BackupManager
+import com.afrouzi.mycard.data.model.BankCard
+import com.afrouzi.mycard.data.model.CardOwnerType
+import com.afrouzi.mycard.data.prefs.AppFont
+import com.afrouzi.mycard.data.prefs.DigitStyle
+import com.afrouzi.mycard.data.prefs.ThemeMode
+import com.afrouzi.mycard.ui.about.AboutScreen
+import com.afrouzi.mycard.ui.cards.CardFormScreen
+import com.afrouzi.mycard.ui.cards.CardsListScreen
+import com.afrouzi.mycard.ui.components.InstagramBottomBar
+import com.afrouzi.mycard.ui.components.MainTab
+import com.afrouzi.mycard.ui.lock.LockScreen
+import com.afrouzi.mycard.ui.lock.PinSetupDialogContent
+import com.afrouzi.mycard.ui.settings.SettingsScreen
+import com.afrouzi.mycard.ui.theme.MyCardTheme
+import com.afrouzi.mycard.util.ShareFormatter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+class MainActivity : AppCompatActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("fa"))
+        enableEdgeToEdge()
+        window.setFlags(
+            WindowManager.LayoutParams.FLAG_SECURE,
+            WindowManager.LayoutParams.FLAG_SECURE,
+        )
+        val app = MyCardApp.from(this)
+        setContent {
+            MyCardAppRoot(app = app, activity = this)
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun MyCardAppRoot(app: MyCardApp, activity: MainActivity) {
+    val settings by app.settings.settings.collectAsState(
+        initial = com.afrouzi.mycard.data.prefs.AppSettings(),
+    )
+    val scope = rememberCoroutineScope()
+    val snackbar = remember { SnackbarHostState() }
+
+    var tab by remember { mutableStateOf(MainTab.MyCards) }
+    var formType by remember { mutableStateOf<CardOwnerType?>(null) }
+    var formCard by remember { mutableStateOf<BankCard?>(null) }
+    val formSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var settingsReady by remember { mutableStateOf(false) }
+    var unlocked by remember { mutableStateOf(false) }
+    val lockGate = remember {
+        object {
+            @Volatile var pinEnabled: Boolean = false
+            @Volatile var skipNext: Boolean = false
+        }
+    }
+    lockGate.pinEnabled = settings.pinEnabled
+    var lockError by remember { mutableStateOf<String?>(null) }
+    var showPinSetup by remember { mutableStateOf(false) }
+    var pinSetupChange by remember { mutableStateOf(false) }
+    var pinSetupError by remember { mutableStateOf<String?>(null) }
+    var pendingDisablePin by remember { mutableStateOf(false) }
+    var disablePinInput by remember { mutableStateOf("") }
+    var disablePinError by remember { mutableStateOf<String?>(null) }
+    var pendingDelete by remember { mutableStateOf<BankCard?>(null) }
+    var backupPasswordDialog by remember { mutableStateOf(false) }
+    var restoreConfirmDialog by remember { mutableStateOf(false) }
+    var restorePasswordDialog by remember { mutableStateOf(false) }
+    var pendingRestoreBytes by remember { mutableStateOf<ByteArray?>(null) }
+    var backupPassword by remember { mutableStateOf("") }
+    var restorePassword by remember { mutableStateOf("") }
+
+    LaunchedEffect(Unit) {
+        val s = app.settings.settings.first()
+        unlocked = !s.pinEnabled
+        settingsReady = true
+    }
+
+    LaunchedEffect(settings.pinEnabled) {
+        if (!settingsReady) return@LaunchedEffect
+        if (!settings.pinEnabled) {
+            unlocked = true
+        }
+    }
+
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_STOP && lockGate.pinEnabled) {
+                if (lockGate.skipNext) {
+                    lockGate.skipNext = false
+                } else {
+                    unlocked = false
+                    lockError = null
+                }
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val myCards by app.cards.observe(CardOwnerType.MINE).collectAsState(initial = emptyList())
+    val otherCards by app.cards.observe(CardOwnerType.OTHERS).collectAsState(initial = emptyList())
+
+    val biometricAvailable = remember {
+        BiometricManager.from(activity).canAuthenticate(
+            BiometricManager.Authenticators.BIOMETRIC_WEAK,
+        ) == BiometricManager.BIOMETRIC_SUCCESS
+    }
+
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        scope.launch {
+            if (granted) {
+                app.settings.setExpiryReminderEnabled(true)
+                com.afrouzi.mycard.reminders.ExpiryReminderScheduler.schedule(activity)
+                snackbar.showSnackbar("یادآوری انقضا فعال شد")
+            } else {
+                app.settings.setExpiryReminderEnabled(false)
+                snackbar.showSnackbar("برای یادآوری انقضا، اجازه اعلان را در تنظیمات سیستم بدهید")
+            }
+        }
+    }
+
+    val createBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("application/octet-stream"),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            try {
+                val cards = withContext(Dispatchers.IO) { app.cards.getAll() }
+                val currentSettings = app.settings.settings.first()
+                val pwd = backupPassword.ifBlank { null }
+                val bytes = BackupManager.export(cards, currentSettings, pwd)
+                withContext(Dispatchers.IO) {
+                    activity.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                }
+                backupPassword = ""
+                snackbar.showSnackbar("بکاپ ذخیره شد")
+            } catch (e: Exception) {
+                snackbar.showSnackbar(e.message ?: "خطا در بکاپ")
+            }
+        }
+    }
+
+    val openBackupLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri == null) return@rememberLauncherForActivityResult
+        scope.launch {
+            try {
+                val bytes = withContext(Dispatchers.IO) {
+                    activity.contentResolver.openInputStream(uri)?.use { it.readBytes() }
+                } ?: return@launch
+                if (BackupManager.isPasswordProtected(bytes)) {
+                    pendingRestoreBytes = bytes
+                    restorePasswordDialog = true
+                } else {
+                    restoreBackup(app, bytes, null, snackbar)
+                }
+            } catch (e: Exception) {
+                snackbar.showSnackbar(e.message ?: "خطا در بازگردانی")
+            }
+        }
+    }
+
+    fun vibrateCopy() {
+        try {
+            val effect = VibrationEffect.createOneShot(28, 80)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                activity.getSystemService(VibratorManager::class.java)
+                    ?.defaultVibrator
+                    ?.vibrate(effect)
+            } else {
+                @Suppress("DEPRECATION")
+                val v = activity.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+                v.vibrate(effect)
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    fun copy(value: String, label: String) {
+        val cm = activity.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val clip = ClipData.newPlainText(label, value)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            clip.description.extras = PersistableBundle().apply {
+                putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+            }
+        }
+        cm.setPrimaryClip(clip)
+        Toast.makeText(activity, "$label کپی شد", Toast.LENGTH_SHORT).show()
+        if (com.afrouzi.mycard.experimental.ExperimentalFeatures.UI_ENABLED && settings.hapticOnCopy) {
+            vibrateCopy()
+        }
+    }
+
+    fun vibrateError() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val vm = activity.getSystemService(VibratorManager::class.java)
+                vm?.defaultVibrator?.vibrate(
+                    VibrationEffect.createOneShot(60, VibrationEffect.DEFAULT_AMPLITUDE),
+                )
+            } else {
+                @Suppress("DEPRECATION")
+                val v = activity.getSystemService(Context.VIBRATOR_SERVICE) as Vibrator
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    v.vibrate(VibrationEffect.createOneShot(60, VibrationEffect.DEFAULT_AMPLITUDE))
+                } else {
+                    @Suppress("DEPRECATION")
+                    v.vibrate(60)
+                }
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    fun openExternalUrl(url: String) {
+        lockGate.skipNext = true
+        activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+    }
+
+    fun share(card: BankCard) {
+        lockGate.skipNext = true
+        val text = ShareFormatter.build(card)
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, text)
+        }
+        activity.startActivity(Intent.createChooser(intent, "اشتراک‌گذاری"))
+    }
+
+    fun showBiometric() {
+        lockGate.skipNext = true
+        val executor = ContextCompat.getMainExecutor(activity)
+        val prompt = BiometricPrompt(
+            activity,
+            executor,
+            object : BiometricPrompt.AuthenticationCallback() {
+                override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    unlocked = true
+                    lockError = null
+                }
+
+                override fun onAuthenticationError(errorCode: Int, errString: CharSequence) {
+                    lockError = errString.toString()
+                }
+            },
+        )
+        prompt.authenticate(
+            BiometricPrompt.PromptInfo.Builder()
+                .setTitle("ورود به کارت من")
+                .setSubtitle("اثر انگشت یا زیست‌سنجی دستگاه")
+                .setNegativeButtonText("استفاده از پین")
+                .build(),
+        )
+    }
+
+    MyCardTheme(settings = settings) {
+        if (!settingsReady) {
+            Box(
+                modifier = Modifier.fillMaxSize(),
+                contentAlignment = Alignment.Center,
+            ) {
+                CircularProgressIndicator()
+            }
+            return@MyCardTheme
+        }
+
+        BackHandler(enabled = formType != null) {
+            formType = null
+            formCard = null
+        }
+
+        if (settings.pinEnabled && !unlocked) {
+            LockScreen(
+                biometricEnabled = settings.biometricEnabled && biometricAvailable,
+                error = lockError,
+                onSubmitPin = { pin ->
+                    if (app.security.verifyPin(pin)) {
+                        unlocked = true
+                        lockError = null
+                    } else {
+                        vibrateError()
+                        lockError = "پین نادرست است"
+                    }
+                },
+                onBiometric = { showBiometric() },
+            )
+            LaunchedEffect(Unit) {
+                if (settings.biometricEnabled && biometricAvailable) showBiometric()
+            }
+            return@MyCardTheme
+        }
+
+        Scaffold(
+            snackbarHost = { SnackbarHost(snackbar) },
+            bottomBar = {
+                InstagramBottomBar(
+                    selected = tab,
+                    onSelect = { tab = it },
+                    onAdd = {
+                        val type = when (tab) {
+                            MainTab.Others -> CardOwnerType.OTHERS
+                            else -> CardOwnerType.MINE
+                        }
+                        if (tab == MainTab.Settings || tab == MainTab.About) {
+                            tab = MainTab.MyCards
+                        }
+                        formCard = null
+                        formType = type
+                    },
+                )
+            },
+        ) { padding ->
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(padding),
+            ) {
+                when (tab) {
+
+                        MainTab.MyCards -> CardsListScreen(
+                            title = "کارت‌های من",
+                            emptyText = "هنوز کارتی ثبت نشده است.\nبرای افزودن، دکمه وسط را بزنید.",
+                            cards = myCards,
+                            onCopy = { v, l -> copy(v, l) },
+                            onShare = { share(it) },
+                            onEdit = {
+                                formCard = it
+                                formType = CardOwnerType.MINE
+                            },
+                            onDelete = { pendingDelete = it },
+                            onReorder = { ordered ->
+                                scope.launch { app.cards.reorder(ordered.map { it.id }) }
+                            },
+                            compact = com.afrouzi.mycard.experimental.ExperimentalFeatures.UI_ENABLED &&
+                                settings.compactCardList,
+                            groupByBank = com.afrouzi.mycard.experimental.ExperimentalFeatures.UI_ENABLED &&
+                                settings.groupByBankEnabled,
+                        )
+
+                        MainTab.Others -> CardsListScreen(
+                            title = "کارت‌های دیگران",
+                            emptyText = "هنوز کارت دیگری ثبت نشده است.",
+                            cards = otherCards,
+                            onCopy = { v, l -> copy(v, l) },
+                            onShare = { share(it) },
+                            onEdit = {
+                                formCard = it
+                                formType = CardOwnerType.OTHERS
+                            },
+                            onDelete = { pendingDelete = it },
+                            onReorder = { ordered ->
+                                scope.launch { app.cards.reorder(ordered.map { it.id }) }
+                            },
+                            compact = com.afrouzi.mycard.experimental.ExperimentalFeatures.UI_ENABLED &&
+                                settings.compactCardList,
+                            groupByBank = com.afrouzi.mycard.experimental.ExperimentalFeatures.UI_ENABLED &&
+                                settings.groupByBankEnabled,
+                        )
+
+                        MainTab.Settings -> SettingsScreen(
+                            settings = settings,
+                            biometricAvailable = biometricAvailable,
+                            onTheme = {
+                                scope.launch {
+                                    app.settings.setTheme(it)
+                                    app.applyTheme(it)
+                                }
+                            },
+                            onFont = { scope.launch { app.settings.setFont(it) } },
+                            onGeneralDigits = { scope.launch { app.settings.setGeneralDigits(it) } },
+                            onCardDigits = { scope.launch { app.settings.setCardDigits(it) } },
+                            onTogglePin = { enabled ->
+                                if (enabled) {
+                                    if (!app.security.hasPin()) {
+                                        pinSetupChange = false
+                                        showPinSetup = true
+                                    } else {
+                                        scope.launch { app.settings.setPinEnabled(true) }
+                                    }
+                                } else {
+                                    disablePinInput = ""
+                                    disablePinError = null
+                                    pendingDisablePin = true
+                                }
+                            },
+                            onChangePin = {
+                                pinSetupChange = true
+                                showPinSetup = true
+                            },
+                            onToggleBiometric = { enabled ->
+                                scope.launch { app.settings.setBiometricEnabled(enabled) }
+                            },
+                            onToggleExpiryReminder = { enabled ->
+                                if (enabled) {
+                                    if (com.afrouzi.mycard.reminders.ExpiryCheckWorker.canNotify(activity)) {
+                                        scope.launch {
+                                            app.settings.setExpiryReminderEnabled(true)
+                                            com.afrouzi.mycard.reminders.ExpiryReminderScheduler.schedule(activity)
+                                            snackbar.showSnackbar("یادآوری انقضا فعال شد")
+                                        }
+                                    } else if (Build.VERSION.SDK_INT >= 33) {
+                                        notifPermissionLauncher.launch(
+                                            android.Manifest.permission.POST_NOTIFICATIONS,
+                                        )
+                                    } else {
+                                        scope.launch {
+                                            app.settings.setExpiryReminderEnabled(true)
+                                            com.afrouzi.mycard.reminders.ExpiryReminderScheduler.schedule(activity)
+                                        }
+                                    }
+                                } else {
+                                    scope.launch {
+                                        app.settings.setExpiryReminderEnabled(false)
+                                        com.afrouzi.mycard.reminders.ExpiryReminderScheduler.cancel(activity)
+                                    }
+                                }
+                            },
+                            onToggleGroupByBank = { enabled ->
+                                scope.launch { app.settings.setGroupByBankEnabled(enabled) }
+                            },
+                            onToggleCompactList = { enabled ->
+                                scope.launch { app.settings.setCompactCardList(enabled) }
+                            },
+                            onToggleHapticOnCopy = { enabled ->
+                                scope.launch { app.settings.setHapticOnCopy(enabled) }
+                            },
+                            onBackup = { backupPasswordDialog = true },
+                            onRestore = {
+                                restoreConfirmDialog = true
+                            },
+                        )
+
+                        MainTab.About -> AboutScreen(onOpenUrl = { openExternalUrl(it) })
+                }
+            }
+        }
+
+
+        formType?.let { type ->
+            ModalBottomSheet(
+                onDismissRequest = {
+                    formType = null
+                    formCard = null
+                },
+                sheetState = formSheetState,
+            ) {
+                CardFormScreen(
+                    ownerType = type,
+                    initial = formCard,
+                    onCancel = {
+                        formType = null
+                        formCard = null
+                    },
+                    onSave = { card ->
+                        scope.launch {
+                            val result = app.cards.save(card)
+                            if (result.isSuccess) {
+                                formType = null
+                                formCard = null
+                                tab = if (card.ownerType == CardOwnerType.MINE) MainTab.MyCards else MainTab.Others
+                                snackbar.showSnackbar("ذخیره شد")
+                            } else {
+                                snackbar.showSnackbar(result.exceptionOrNull()?.message ?: "خطا")
+                            }
+                        }
+                    },
+                )
+            }
+        }
+
+        pendingDelete?.let { card ->
+            AlertDialog(
+                onDismissRequest = { pendingDelete = null },
+                title = { Text("حذف کارت") },
+                text = { Text("آیا مایل به حذف این کارت هستید؟") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        scope.launch {
+                            app.cards.delete(card)
+                            pendingDelete = null
+                            snackbar.showSnackbar("کارت حذف شد")
+                        }
+                    }) { Text("بله") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingDelete = null }) { Text("خیر") }
+                },
+            )
+        }
+
+        if (showPinSetup) {
+            Dialog(onDismissRequest = { showPinSetup = false }) {
+                Surface(shape = MaterialTheme.shapes.large, tonalElevation = 6.dp) {
+                PinSetupDialogContent(
+                    isChange = pinSetupChange,
+                    error = pinSetupError,
+                    onCancel = {
+                        showPinSetup = false
+                        pinSetupError = null
+                    },
+                    onConfirm = { current, newPin ->
+                        if (pinSetupChange) {
+                            if (current == null || !app.security.verifyPin(current)) {
+                                pinSetupError = "پین فعلی نادرست است"
+                                return@PinSetupDialogContent
+                            }
+                        }
+                        app.security.setPin(newPin)
+                        scope.launch {
+                            app.settings.setPinEnabled(true)
+                            showPinSetup = false
+                            pinSetupError = null
+                            snackbar.showSnackbar("پین ذخیره شد")
+                        }
+                    },
+                )
+                }
+
+            }
+        }
+
+        if (backupPasswordDialog) {
+            AlertDialog(
+                onDismissRequest = { backupPasswordDialog = false },
+                title = { Text("رمز بکاپ (اختیاری)") },
+                text = {
+                    TextField(
+                        value = backupPassword,
+                        onValueChange = { backupPassword = it },
+                        label = { Text("رمز یا خالی برای بدون رمز") },
+                        singleLine = true,
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        backupPasswordDialog = false
+                        val name = "mycard-backup-${SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())}.mycard"
+                        lockGate.skipNext = true
+                        createBackupLauncher.launch(name)
+                    }) { Text("ادامه") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { backupPasswordDialog = false }) { Text("انصراف") }
+                },
+            )
+        }
+
+
+        if (pendingDisablePin) {
+            AlertDialog(
+                onDismissRequest = { pendingDisablePin = false },
+                title = { Text("غیرفعال‌سازی پین") },
+                text = {
+                    Column {
+                        Text("برای خاموش کردن قفل، پین فعلی را وارد کنید.")
+                        androidx.compose.material3.OutlinedTextField(
+                            value = disablePinInput,
+                            onValueChange = { disablePinInput = com.afrouzi.mycard.util.CardFormat.onlyDigits(it).take(8) },
+                            label = { Text("پین") },
+                            singleLine = true,
+                            modifier = Modifier.fillMaxWidth(),
+                        )
+                        disablePinError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                    }
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        if (app.security.verifyPin(disablePinInput)) {
+                            scope.launch {
+                                app.settings.setPinEnabled(false)
+                                app.settings.setBiometricEnabled(false)
+                                app.security.clearPin()
+                                pendingDisablePin = false
+                                disablePinInput = ""
+                                unlocked = true
+                                snackbar.showSnackbar("قفل پین غیرفعال شد")
+                            }
+                        } else {
+                            vibrateError()
+                            disablePinError = "پین نادرست است"
+                        }
+                    }) { Text("تأیید") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { pendingDisablePin = false }) { Text("انصراف") }
+                },
+            )
+        }
+
+        if (restoreConfirmDialog) {
+            AlertDialog(
+                onDismissRequest = { restoreConfirmDialog = false },
+                title = { Text("بازگردانی بکاپ") },
+                text = { Text("همه کارت‌های فعلی حذف و با محتوای فایل جایگزین می‌شوند. ادامه می‌دهید؟") },
+                confirmButton = {
+                    TextButton(onClick = {
+                        restoreConfirmDialog = false
+                        lockGate.skipNext = true
+                        openBackupLauncher.launch(arrayOf("*/*", "application/octet-stream"))
+                    }) { Text("ادامه") }
+                },
+                dismissButton = {
+                    TextButton(onClick = { restoreConfirmDialog = false }) { Text("انصراف") }
+                },
+            )
+        }
+
+        if (restorePasswordDialog) {
+            AlertDialog(
+                onDismissRequest = {
+                    restorePasswordDialog = false
+                    pendingRestoreBytes = null
+                },
+                title = { Text("رمز بکاپ") },
+                text = {
+                    TextField(
+                        value = restorePassword,
+                        onValueChange = { restorePassword = it },
+                        label = { Text("رمز فایل") },
+                        singleLine = true,
+                    )
+                },
+                confirmButton = {
+                    TextButton(onClick = {
+                        val bytes = pendingRestoreBytes
+                        restorePasswordDialog = false
+                        pendingRestoreBytes = null
+                        if (bytes != null) {
+                            scope.launch {
+                                try {
+                                    restoreBackup(app, bytes, restorePassword, snackbar)
+                                } catch (e: Exception) {
+                                    snackbar.showSnackbar(e.message ?: "خطا در بازگردانی")
+                                } finally {
+                                    restorePassword = ""
+                                }
+                            }
+                        }
+                    }) { Text("بازگردانی") }
+                },
+                dismissButton = {
+                    TextButton(onClick = {
+                        restorePasswordDialog = false
+                        pendingRestoreBytes = null
+                    }) { Text("انصراف") }
+                },
+            )
+        }
+    }
+}
+
+private suspend fun restoreBackup(
+    app: MyCardApp,
+    bytes: ByteArray,
+    password: String?,
+    snackbar: SnackbarHostState,
+) {
+    val payload = withContext(Dispatchers.IO) { BackupManager.import(bytes, password) }
+    withContext(Dispatchers.IO) { app.cards.replaceAll(payload.cards) }
+    app.settings.setTheme(payload.settings.themeMode)
+    app.settings.setFont(payload.settings.font)
+    app.settings.setGeneralDigits(payload.settings.generalDigits)
+    app.settings.setCardDigits(payload.settings.cardNumberDigits)
+    app.settings.setExpiryReminderEnabled(payload.settings.expiryReminderEnabled)
+    app.settings.setGroupByBankEnabled(payload.settings.groupByBankEnabled)
+    app.settings.setCompactCardList(payload.settings.compactCardList)
+    app.settings.setHapticOnCopy(payload.settings.hapticOnCopy)
+    app.applyTheme(payload.settings.themeMode)
+    if (payload.settings.expiryReminderEnabled &&
+        com.afrouzi.mycard.experimental.ExperimentalFeatures.UI_ENABLED
+    ) {
+        com.afrouzi.mycard.reminders.ExpiryReminderScheduler.schedule(app)
+    } else {
+        com.afrouzi.mycard.reminders.ExpiryReminderScheduler.cancel(app)
+    }
+    snackbar.showSnackbar("بازگردانی انجام شد")
+}

@@ -1,0 +1,199 @@
+package com.afrouzi.mycard.data.backup
+
+import com.afrouzi.mycard.data.model.BankCard
+import com.afrouzi.mycard.data.model.CardOwnerType
+import com.afrouzi.mycard.data.prefs.AppSettings
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.security.SecureRandom
+import java.util.zip.GZIPInputStream
+import java.util.zip.GZIPOutputStream
+import javax.crypto.Cipher
+import javax.crypto.SecretKeyFactory
+import javax.crypto.spec.GCMParameterSpec
+import javax.crypto.spec.PBEKeySpec
+import javax.crypto.spec.SecretKeySpec
+
+/**
+ * Custom .mycard container:
+ * MAGIC(6) | version(1) | flags(1) | salt(16) | iv(12) | ciphertext
+ * flags bit0 = password-protected
+ */
+object BackupManager {
+    private val MAGIC = byteArrayOf('M'.code.toByte(), 'Y'.code.toByte(), 'C'.code.toByte(), 'R'.code.toByte(), 'D'.code.toByte(), '1'.code.toByte())
+    private const val VERSION: Byte = 1
+    private const val FLAG_PASSWORD: Int = 1
+
+    fun export(
+        cards: List<BankCard>,
+        settings: AppSettings,
+        password: String?,
+    ): ByteArray {
+        val payload = JSONObject().apply {
+            put("app", "mycard")
+            put("version", 1)
+            put("exportedAt", System.currentTimeMillis())
+            put("settings", settingsToJson(settings))
+            put("cards", JSONArray().also { arr ->
+                cards.forEach { arr.put(cardToJson(it)) }
+            })
+        }.toString().toByteArray(Charsets.UTF_8)
+
+        val compressed = gzip(payload)
+        val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
+        val iv = ByteArray(12).also { SecureRandom().nextBytes(it) }
+        val key = deriveKey(password.orEmpty().ifBlank { DEFAULT_APP_SECRET }, salt)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.ENCRYPT_MODE, key, GCMParameterSpec(128, iv))
+        val encrypted = cipher.doFinal(compressed)
+
+        val flags = if (!password.isNullOrBlank()) FLAG_PASSWORD else 0
+        return ByteArrayOutputStream().use { out ->
+            out.write(MAGIC)
+            out.write(VERSION.toInt())
+            out.write(flags)
+            out.write(salt)
+            out.write(iv)
+            out.write(encrypted)
+            out.toByteArray()
+        }
+    }
+
+    fun import(bytes: ByteArray, password: String?): BackupPayload {
+        require(bytes.size > 36) { "فایل بکاپ نامعتبر است" }
+        require(bytes.copyOfRange(0, 6).contentEquals(MAGIC)) { "فرمت فایل متعلق به کارت من نیست" }
+        val flags = bytes[7].toInt() and 0xFF
+        val needsPassword = flags and FLAG_PASSWORD != 0
+        if (needsPassword && password.isNullOrBlank()) {
+            throw PasswordRequiredException()
+        }
+        val salt = bytes.copyOfRange(8, 24)
+        val iv = bytes.copyOfRange(24, 36)
+        val encrypted = bytes.copyOfRange(36, bytes.size)
+        val key = deriveKey(
+            if (needsPassword) password!! else DEFAULT_APP_SECRET,
+            salt,
+        )
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, key, GCMParameterSpec(128, iv))
+        val compressed = try {
+            cipher.doFinal(encrypted)
+        } catch (_: Exception) {
+            throw IllegalArgumentException(if (needsPassword) "رمز بکاپ نادرست است" else "فایل بکاپ آسیب دیده است")
+        }
+        val json = String(gunzip(compressed), Charsets.UTF_8)
+        return parsePayload(JSONObject(json))
+    }
+
+    fun isPasswordProtected(bytes: ByteArray): Boolean {
+        if (bytes.size < 8 || !bytes.copyOfRange(0, 6).contentEquals(MAGIC)) return false
+        return (bytes[7].toInt() and FLAG_PASSWORD) != 0
+    }
+
+    private fun deriveKey(password: String, salt: ByteArray): SecretKeySpec {
+        val spec = PBEKeySpec(password.toCharArray(), salt, 120_000, 256)
+        val bytes = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
+        return SecretKeySpec(bytes, "AES")
+    }
+
+    private fun gzip(data: ByteArray): ByteArray =
+        ByteArrayOutputStream().use { bos ->
+            GZIPOutputStream(bos).use { it.write(data) }
+            bos.toByteArray()
+        }
+
+    private fun gunzip(data: ByteArray): ByteArray =
+        GZIPInputStream(ByteArrayInputStream(data)).use { it.readBytes() }
+
+    private fun cardToJson(card: BankCard) = JSONObject().apply {
+        put("id", card.id)
+        put("ownerType", card.ownerType.name)
+        put("cardNumber", card.cardNumber)
+        put("ownerName", card.ownerName)
+        put("accountNumber", card.accountNumber)
+        put("sheba", card.sheba)
+        put("bankId", card.bankId)
+        put("cvv2", card.cvv2)
+        put("expiryMonth", card.expiryMonth)
+        put("expiryYear", card.expiryYear)
+        put("note", card.note)
+        put("createdAt", card.createdAt)
+        put("updatedAt", card.updatedAt)
+        put("sortOrder", card.sortOrder)
+    }
+
+    private fun settingsToJson(s: AppSettings) = JSONObject().apply {
+        put("themeMode", s.themeMode.name)
+        put("font", s.font.name)
+        put("generalDigits", s.generalDigits.name)
+        put("cardNumberDigits", s.cardNumberDigits.name)
+        put("pinEnabled", s.pinEnabled)
+        put("biometricEnabled", s.biometricEnabled)
+        put("expiryReminderEnabled", s.expiryReminderEnabled)
+        put("groupByBankEnabled", s.groupByBankEnabled)
+        put("compactCardList", s.compactCardList)
+        put("hapticOnCopy", s.hapticOnCopy)
+    }
+
+    private fun parsePayload(json: JSONObject): BackupPayload {
+        val cardsArr = json.getJSONArray("cards")
+        val cards = buildList {
+            for (i in 0 until cardsArr.length()) {
+                val o = cardsArr.getJSONObject(i)
+                add(
+                    BankCard(
+                        id = o.getString("id"),
+                        ownerType = CardOwnerType.valueOf(o.getString("ownerType")),
+                        cardNumber = o.getString("cardNumber"),
+                        ownerName = o.optString("ownerName"),
+                        accountNumber = o.optString("accountNumber"),
+                        sheba = o.optString("sheba"),
+                        bankId = o.optString("bankId", "unknown"),
+                        cvv2 = o.optString("cvv2"),
+                        expiryMonth = o.optString("expiryMonth"),
+                        expiryYear = o.optString("expiryYear"),
+                        note = o.optString("note"),
+                        createdAt = o.optLong("createdAt", System.currentTimeMillis()),
+                        updatedAt = o.optLong("updatedAt", System.currentTimeMillis()),
+                        sortOrder = o.optInt("sortOrder", i),
+                    ),
+                )
+            }
+        }
+        val settingsJson = json.optJSONObject("settings")
+        val settings = if (settingsJson != null) {
+            AppSettings(
+                themeMode = runCatching {
+                    com.afrouzi.mycard.data.prefs.ThemeMode.valueOf(settingsJson.getString("themeMode"))
+                }.getOrDefault(com.afrouzi.mycard.data.prefs.ThemeMode.SYSTEM),
+                font = runCatching {
+                    com.afrouzi.mycard.data.prefs.AppFont.valueOf(settingsJson.getString("font"))
+                }.getOrDefault(com.afrouzi.mycard.data.prefs.AppFont.IRAN_YEKAN),
+                generalDigits = runCatching {
+                    com.afrouzi.mycard.data.prefs.DigitStyle.valueOf(settingsJson.getString("generalDigits"))
+                }.getOrDefault(com.afrouzi.mycard.data.prefs.DigitStyle.PERSIAN),
+                cardNumberDigits = runCatching {
+                    com.afrouzi.mycard.data.prefs.DigitStyle.valueOf(settingsJson.getString("cardNumberDigits"))
+                }.getOrDefault(com.afrouzi.mycard.data.prefs.DigitStyle.ENGLISH),
+                pinEnabled = settingsJson.optBoolean("pinEnabled", false),
+                biometricEnabled = settingsJson.optBoolean("biometricEnabled", false),
+                expiryReminderEnabled = settingsJson.optBoolean("expiryReminderEnabled", false),
+                groupByBankEnabled = settingsJson.optBoolean("groupByBankEnabled", false),
+                compactCardList = settingsJson.optBoolean("compactCardList", false),
+                hapticOnCopy = settingsJson.optBoolean("hapticOnCopy", true),
+            )
+        } else AppSettings()
+        return BackupPayload(cards, settings)
+    }
+
+    private const val DEFAULT_APP_SECRET = "MyCard.Offline.Container.v1"
+
+    class PasswordRequiredException : Exception("password_required")
+}
+
+data class BackupPayload(
+    val cards: List<BankCard>,
+    val settings: AppSettings,
+)

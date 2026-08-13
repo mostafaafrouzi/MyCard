@@ -1,0 +1,165 @@
+name: Build and Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+
+    - name: Set up JDK 17
+      uses: actions/setup-java@v4
+      with:
+        distribution: 'temurin'
+        java-version: '17'
+
+    - name: Setup Android SDK
+      uses: android-actions/setup-android@v3
+
+    - name: Grant execute permission for gradlew
+      run: chmod +x gradlew
+
+    - name: Require signing secrets
+      env:
+        KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      run: |
+        if [ -z "$KEYSTORE_BASE64" ] || [ -z "$KEYSTORE_PASSWORD" ] || [ -z "$KEY_PASSWORD" ] || [ -z "$KEY_ALIAS" ]; then
+          echo "Missing KEYSTORE_BASE64 / KEYSTORE_PASSWORD / KEY_PASSWORD / KEY_ALIAS"
+          exit 1
+        fi
+
+    - name: Write signing files
+      env:
+        KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+        KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+      run: |
+        mkdir -p keystore
+        echo "$KEYSTORE_BASE64" | base64 -d > keystore/mycard-release.jks
+        if [ ! -s keystore/mycard-release.jks ]; then
+          echo "Failed to decode keystore"
+          exit 1
+        fi
+        printf '%s\n' \
+          "storeFile=keystore/mycard-release.jks" \
+          "storePassword=$KEYSTORE_PASSWORD" \
+          "keyAlias=$KEY_ALIAS" \
+          "keyPassword=$KEY_PASSWORD" > keystore.properties
+
+    - name: Build signed release APK and AAB
+      run: ./gradlew assembleRelease bundleRelease --stacktrace
+
+    - name: Verify signatures
+      run: |
+        APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort | tail -n 1)
+        "$APKSIGNER" verify --verbose app/build/outputs/apk/release/app-release.apk
+        jarsigner -verify -verbose -certs app/build/outputs/bundle/release/app-release.aab
+
+    - name: Get version
+      id: get_version
+      run: |
+        if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+          echo "VERSION=${GITHUB_REF#refs/tags/}" >> "$GITHUB_OUTPUT"
+        else
+          NAME=$(grep -oP 'versionName\s*=\s*"\K[^"]+' app/build.gradle.kts | head -1)
+          echo "VERSION=v${NAME}" >> "$GITHUB_OUTPUT"
+        fi
+
+    - name: Name artifacts
+      run: |
+        mkdir -p dist
+        cp app/build/outputs/apk/release/app-release.apk \
+           "dist/mycard-${{ steps.get_version.outputs.VERSION }}.apk"
+        cp app/build/outputs/bundle/release/app-release.aab \
+           "dist/mycard-${{ steps.get_version.outputs.VERSION }}.aab"
+        rm -f keystore/mycard-release.jks keystore.properties
+
+    - name: Upload workflow artifacts
+      uses: actions/upload-artifact@v4
+      with:
+        name: mycard-${{ steps.get_version.outputs.VERSION }}
+        path: dist/*
+
+    - name: Create GitHub Release
+      if: startsWith(github.ref, 'refs/tags/')
+      uses: softprops/action-gh-release@v2
+      with:
+        files: dist/*
+        draft: false
+        prerelease: false
+        generate_release_notes: false
+        name: MyCard / کارت من ${{ github.ref_name }}
+        body: |
+          # کارت من / MyCard ${{ github.ref_name }}
+
+          ## Release notes | یادداشت انتشار
+
+          ### فارسی — نسخه ۱.۰.۰
+
+          انتشار عمومی اول برنامهٔ **کارت من**:
+
+          - مدیریت **کارت‌های من** (با CVV2 و تاریخ انقضا) و **کارت‌های دیگران**
+          - تشخیص بانک از BIN، نشان و رنگ بانک؛ بانک نامشخص با آیکون ساختمان
+          - کپی با لمس (شماره کارت، شبا، حساب، CVV2) و اشتراک‌گذاری استاندارد اندروید
+          - لرزش کوتاه اختیاری هنگام کپی
+          - جستجو از FAB؛ مرتب‌سازی با گرفتن و کشیدن
+          - ورود با پین و اثر انگشت؛ قفل هنگام رفتن به پس‌زمینه
+          - بکاپ/ریستور رمزدار با فرمت `.mycard`
+          - پایگاه‌داده رمزنگاری‌شده (SQLCipher)
+          - تم روشن / تاریک / سیستم؛ فونت ایران‌یکان و ایران‌سنس
+          - فرم شماره کارت چهارخانه‌ای با UX بک‌اسپیس بین خانه‌ها
+          - **آزمایشی (پیش‌فرض خاموش):** یادآوری محلی انقضا، گروه‌بندی بر اساس بانک، لیست فشرده
+
+          ### English — v1.0.0
+
+          First public release of **Kart-e Man / MyCard**:
+
+          - **My Cards** (CVV2 & expiry) and **Others' Cards**
+          - BIN bank detection with brand badge; unknown-bank building icon
+          - Tap-to-copy fields and Android system share
+          - Optional short haptic on copy
+          - Search from FAB; drag-and-drop reorder
+          - PIN + biometric lock; lock when backgrounded
+          - Password-optional encrypted `.mycard` backup
+          - Encrypted Room DB (SQLCipher)
+          - Light / Dark / System theme; Iran Yekan & Iran Sans fonts
+          - Four-box card number form with cross-box backspace UX
+          - **Experimental (off by default):** local expiry reminders, group-by-bank, compact list
+
+          ---
+
+          ## 🔒 Privacy | حریم خصوصی
+
+          No `INTERNET` permission. No analytics. No ads. Data stays on device.
+
+          ## 📥 Download | دانلود
+
+          - **APK** — نصب مستقیم و انتشار در کافه‌بازار
+          - **AAB** — آپلود در Google Play Console
+
+          Signed with the project upload keystore (`KEYSTORE_*` GitHub Secrets).
+
+          ## 🛠️ Technical | فنی
+
+          - **Package:** `com.afrouzi.mycard`
+          - **versionName:** 1.0.0 · **versionCode:** 1
+          - **Min SDK:** 26 · **Target SDK:** 35
+          - Kotlin / Jetpack Compose
+
+          ## 👤 Developer | توسعه‌دهنده
+
+          **Mostafa Afrouzi** · https://afrouzi.ir/?utm_source=github&utm_medium=release_notes&utm_campaign=mycard · https://github.com/mostafaafrouzi

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">کارت من</string>
+    <string name="my_cards">کارت‌های من</string>
+    <string name="others_cards">کارت‌های دیگران</string>
+    <string name="settings">تنظیمات</string>
+    <string name="about">درباره</string>
+    <string name="add_card">افزودن کارت</string>
+    <string name="save">ذخیره</string>
+    <string name="cancel">انصراف</string>
+    <string name="delete">حذف</string>
+    <string name="edit">ویرایش</string>
+    <string name="share">اشتراک‌گذاری</string>
+    <string name="copied">کپی شد</string>
+    <string name="card_number">شماره کارت</string>
+    <string name="account_number">شماره حساب</string>
+    <string name="sheba">شماره شبا</string>
+    <string name="owner_name">به نام</string>
+    <string name="bank">بانک</string>
+    <string name="cvv2">CVV2</string>
+    <string name="expiry">تاریخ انقضا</string>
+    <string name="empty_my_cards">هنوز کارتی ثبت نشده است.\nبرای افزودن، دکمه وسط را بزنید.</string>
+    <string name="empty_others_cards">هنوز کارت دیگری ثبت نشده است.</string>
+</resources>
