@@ -1,6 +1,6 @@
 ## فارسی
 
-اولین نسخهٔ عمومی **کارت من** — برنامه‌ای برای نگه‌داری شماره کارت، شبا و شماره حساب، کاملاً روی گوشی خودتان و بدون هیچ ارتباطی با اینترنت.
+اولین نسخهٔ عمومی **کارت من**، برنامه‌ای برای نگه‌داری شماره کارت، شبا و شماره حساب، کاملاً روی گوشی خودتان و بدون هیچ ارتباطی با اینترنت.
 
 **کارت‌ها**
 - دو بخش جدا: «کارت‌های من» با CVV2 و تاریخ انقضا، و «کارت‌های دیگران» فقط با اطلاعات لازم برای واریز
@@ -8,13 +8,14 @@
 - فرم شماره کارت با چهار خانهٔ جدا: جابه‌جایی خودکار، جای‌گذاری کل شماره در یک حرکت، و بک‌اسپیس که بین خانه‌ها عقب می‌رود
 
 **کپی و اشتراک‌گذاری**
-- لمس هر مقدار برای کپی؛ همیشه با رقم استاندارد انگلیسی و بدون فاصله، تا همه‌جا درست جای‌گذاری شود
+- لمس هر مقدار برای کپی، همیشه با رقم استاندارد انگلیسی و بدون فاصله تا همه‌جا درست جای‌گذاری شود
 - CVV2 پیش‌فرض پوشانده است و متن اشتراک‌گذاری هیچ‌وقت CVV2 و تاریخ انقضا را شامل نمی‌شود
 - روی اندروید ۱۳ و بالاتر، محتوای کپی‌شده به‌عنوان «حساس» علامت می‌خورد
 
 **امنیت**
 - ورود با پین و اثر انگشت، قفل خودکار به محض رفتن برنامه به پس‌زمینه
 - مسدود کردن اسکرین‌شات و پیش‌نمایش در فهرست برنامه‌های اخیر
+- پیشنهاد فعال کردن قفل بعد از ذخیرهٔ اولین کارت، برای کسانی که سراغ تنظیمات نمی‌روند
 - پایگاه‌دادهٔ رمزنگاری‌شده با SQLCipher و کلید نگه‌داری‌شده در ناحیهٔ امن دستگاه
 - بکاپ و بازگردانی با فایل `.mycard` رمزنگاری‌شده (AES-256-GCM)؛ گذاشتن رمز اجباری است تا فایل بدون رمز شما باز نشود
 
@@ -23,7 +24,7 @@
 - تنظیم جداگانهٔ ارقام فارسی و انگلیسی برای رابط کاربری و شماره کارت
 - جستجو در نام، بانک، شماره کارت، شبا و حساب؛ چیدمان دستی کارت‌ها با کشیدن
 
-**قابلیت‌های آزمایشی** (در تنظیمات) — یادآوری محلی انقضای کارت، گروه‌بندی بر اساس بانک، لیست فشرده و لرزش هنگام کپی.
+**قابلیت‌های آزمایشی** در تنظیمات: یادآوری محلی انقضای کارت، گروه‌بندی بر اساس بانک، لیست فشرده و لرزش هنگام کپی.
 
 **حریم خصوصی:** برنامه مجوز `INTERNET` ندارد، بدون تبلیغ و آنالیتیکس است و بکاپ ابری اندروید هم عمداً غیرفعال شده است.
 
@@ -31,7 +32,7 @@
 
 ## English
 
-The first public release of **MyCard** — an app for keeping Iranian bank card numbers, IBANs and account numbers entirely on your own device, with no network access at all.
+The first public release of **MyCard**, an app for keeping Iranian bank card numbers, IBANs and account numbers entirely on your own device, with no network access at all.
 
 **Cards**
 - Two separate sections: "My Cards" with CVV2 and expiry, and "Others' Cards" with only what you need to send money
@@ -46,7 +47,8 @@ The first public release of **MyCard** — an app for keeping Iranian bank card 
 **Security**
 - PIN and fingerprint unlock, with automatic locking the moment the app is backgrounded
 - Screenshots and recent-apps previews blocked
-- SQLCipher-encrypted database with its key held in the Android Keystore–backed secure store
+- A lock suggestion right after the first card is saved, for people who never open Settings
+- SQLCipher-encrypted database with its key held in the Android Keystore backed secure store
 - Encrypted `.mycard` backup and restore (AES-256-GCM); a password is required, so no backup is ever readable without it
 
 **Appearance and convenience**
@@ -54,7 +56,7 @@ The first public release of **MyCard** — an app for keeping Iranian bank card 
 - Persian or Latin digits, configured independently for the UI and for card numbers
 - Search across name, bank, card number, IBAN and account; manual drag-to-reorder
 
-**Experimental features** (in Settings) — local expiry reminders, group by bank, compact list, and haptic feedback on copy.
+**Experimental features** in Settings: local expiry reminders, group by bank, compact list, and haptic feedback on copy.
 
 **Privacy:** no `INTERNET` permission, no ads, no analytics, and Android cloud backup is deliberately disabled.
 
@@ -64,8 +66,8 @@ The first public release of **MyCard** — an app for keeping Iranian bank card 
 
 ## Downloads
 
-- **APK** — direct installation and Cafe Bazaar
-- **AAB** — Google Play Console upload
+- **APK** for direct installation and Cafe Bazaar
+- **AAB** for Google Play Console upload
 
 Both artifacts are signed with the project release key.
 

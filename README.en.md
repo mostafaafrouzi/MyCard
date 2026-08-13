@@ -2,7 +2,7 @@
 
 [فارسی](README.md) · **English**
 
-An Android app for keeping Iranian bank card numbers, IBANs (Sheba) and account numbers — entirely on your own phone, with no network access whatsoever.
+An Android app for keeping Iranian bank card numbers, IBANs (Sheba) and account numbers entirely on your own phone, with no network access whatsoever.
 
 Every time someone asks for your card number, or you need to dig up the IBAN of an account, you end up scrolling through old chats and notes. MyCard keeps all of it in one encrypted place on your device: one tap to copy, one button to share.
 
@@ -16,7 +16,7 @@ Every time someone asks for your card number, or you need to dig up the IBAN of 
 
 ### Two separate sections
 
-**My Cards** is where you store your own cards with full details, including CVV2 and expiry date. **Others' Cards** is for numbers you only ever need in order to send money — no CVV2 or expiry fields there, because you don't need them.
+**My Cards** is where you store your own cards with full details, including CVV2 and expiry date. **Others' Cards** is for numbers you only ever need in order to send money, so there are no CVV2 or expiry fields there.
 
 ### Automatic bank detection
 
@@ -34,23 +34,25 @@ CVV2 is masked by default. Tapping the eye icon reveals it; tapping again copies
 
 ### Finding and arranging
 
-Search matches on cardholder name, bank name, card number, IBAN and account number. You can also long-press and drag cards into whatever order you like — the order is persisted.
+Search matches on cardholder name, bank name, card number, IBAN and account number. New cards are appended to the end of the list so they never disturb an arrangement you have already made, and you can long-press and drag cards into any order you like. Whatever order you build is persisted.
 
 ### Security
 
-- **PIN** (4–8 digits) and **fingerprint** unlock
+- **PIN** (4 to 8 digits) and **fingerprint** unlock
 - The app locks as soon as it goes to the background
 - Screenshots and recent-apps previews are blocked (`FLAG_SECURE`)
-- The database is encrypted with **SQLCipher**; its key lives in `EncryptedSharedPreferences` backed by the Android Keystore
-- The PIN is hashed with PBKDF2 and a random salt — the PIN itself is never stored
+- The database is encrypted with **SQLCipher**, and its key lives in `EncryptedSharedPreferences` backed by the Android Keystore
+- The PIN is hashed with PBKDF2 and a random salt, so the PIN itself is never stored
+
+The lock is off by default, but the app doesn't wait for you to discover it in Settings. A one-time sheet offers to turn it on right after your first card is saved, and a small dismissible banner sits above the list for as long as no lock is set. Accepting sets up a PIN first, then offers fingerprint unlock only when the device actually has biometrics enrolled.
 
 ### Backup
 
 Settings lets you export a `.mycard` file containing all cards and appearance preferences. The file is encrypted with AES-256-GCM using a key derived from your password via PBKDF2 with 120,000 iterations.
 
-**A password is mandatory** (minimum 6 characters). Since a backup contains full card numbers and CVV2 codes, the app will not write one without a password — the alternative would be deriving the key from a constant baked into the APK, which would let anyone with the app open the file.
+**A password is mandatory**, with a minimum of six characters. Since a backup contains full card numbers and CVV2 codes, the app will not write one without a password; the alternative would be deriving the key from a constant baked into the APK, which would let anyone with the app open the file.
 
-> Keep the password somewhere safe. The key is derived from it and nothing else, so a forgotten password means the file cannot be opened by anyone, including us.
+> Keep the password somewhere safe. The key is derived from it and nothing else, so a forgotten password means the file cannot be opened by anyone.
 
 Restoring replaces your entire card list with the contents of the file. PIN and biometric settings are never written to the backup and must be set up again afterwards. That is deliberate: the PIN hash never leaves the device, so restoring only the "lock enabled" flag would leave you behind a lock with no PIN to enter.
 
@@ -58,7 +60,7 @@ Restoring replaces your entire card list with the contents of the file. PIN and 
 
 - Light, dark, or follow-system theme
 - Choice of **Iran Yekan X** or **Iran Sans X** typeface
-- Persian or Latin digits, configured independently for the UI and for card numbers (defaults: Persian for the UI, Latin for card numbers). This only affects rendering — stored, copied and shared data is always ASCII digits.
+- Persian or Latin digits, configured independently for the UI and for card numbers (defaults: Persian for the UI, Latin for card numbers). This only affects rendering, and stored, copied and shared data is always ASCII digits.
 
 ### Experimental features
 
@@ -77,11 +79,11 @@ Expiry reminders are fully local: WorkManager runs a daily check and no request 
 
 ## Privacy
 
-**The app does not declare the `INTERNET` permission.** It physically cannot send anything anywhere — you can verify this in `AndroidManifest.xml`.
+**The app does not declare the `INTERNET` permission.** It physically cannot send anything anywhere, and you can verify this in `AndroidManifest.xml`.
 
 - No ads, no analytics, no tracking SDKs
 - Android cloud backup is deliberately disabled (`allowBackup="false"`) so card data never reaches Google's servers
-- No storage permissions are requested; backup files are written through the system file picker (SAF)
+- No storage permissions are requested, and backup files are written through the system file picker (SAF)
 
 ### Permissions requested
 
@@ -96,9 +98,9 @@ Expiry reminders are fully local: WorkManager runs a daily check and no request 
 
 ## Download
 
-- **GitHub Releases** — [latest release](https://github.com/mostafaafrouzi/MyCard/releases/latest)
-- **Cafe Bazaar** — coming soon
-- **Google Play** — coming soon
+- **GitHub Releases:** [latest release](https://github.com/mostafaafrouzi/MyCard/releases/latest)
+- **Cafe Bazaar:** coming soon
+- **Google Play:** coming soon
 
 ---
 
@@ -110,13 +112,14 @@ First public release. Everything described above ships in this version:
 
 - Separate sections for your own cards and other people's cards
 - Automatic BIN-based bank detection with brand logos and colors for 45 banks and neo-banks
-- Four-box card number entry with auto-advance, full-number paste support, and backspace that crosses box boundaries
+- Four-box card number entry with auto-advance, whole-number paste, and backspace that crosses box boundaries
 - One-tap copy, share without CVV2 or expiry, masked CVV2
 - Search across every field, plus manual drag-to-reorder
 - PIN and fingerprint lock, automatic lock in the background, screenshot blocking
+- A lock suggestion after the first card is saved, for people who never open Settings
 - SQLCipher-encrypted database
-- `.mycard` backup and restore with an optional password
-- Light/dark/system theme, two typefaces, independent Persian/Latin digit settings
+- `.mycard` backup and restore with a mandatory password
+- Light, dark and system themes, two typefaces, independent Persian and Latin digit settings
 - Four experimental features: expiry reminders, group by bank, compact list, haptic on copy
 
 ---
@@ -141,7 +144,7 @@ app/src/main/java/com/afrouzi/mycard/
 ├── data/
 │   ├── bank/          bank list and BIN detection
 │   ├── backup/        .mycard container reader/writer
-│   ├── db/            Room + SQLCipher setup
+│   ├── db/            Room and SQLCipher setup
 │   ├── model/         BankCard entity
 │   └── prefs/         DataStore-backed settings
 ├── reminders/         expiry reminders via WorkManager
@@ -152,7 +155,7 @@ app/src/main/java/com/afrouzi/mycard/
 
 ### Database and migrations
 
-Room schemas are exported to `app/schemas/` and committed, and there is no `fallbackToDestructiveMigration` anywhere in the code. If the database version is bumped without a matching migration, opening the database fails loudly — on purpose — rather than silently wiping the user's cards. Whenever you change the `BankCard` entity, bump `version` and add the new migration to `ALL_MIGRATIONS` in `AppDatabase.kt`.
+Room schemas are exported to `app/schemas/` and committed, and there is no `fallbackToDestructiveMigration` anywhere in the code. If the database version is bumped without a matching migration, opening the database fails loudly on purpose, rather than silently wiping the user's cards. Whenever you change the `BankCard` entity, bump `version` and add the new migration to `ALL_MIGRATIONS` in `AppDatabase.kt`.
 
 ### Building
 
@@ -162,7 +165,7 @@ cd MyCard
 ./gradlew assembleDebug
 ```
 
-For a locally signed release build, create `keystore.properties` in the project root (it is gitignored and must never be committed):
+For a locally signed release build, create `keystore.properties` in the project root. It is gitignored and must never be committed:
 
 ```properties
 storeFile=keystore/mycard-release.jks
@@ -181,7 +184,7 @@ The APK is for direct installation and Cafe Bazaar; the AAB is for the Google Pl
 
 ### Release automation
 
-`.github/workflows/release.yml` runs on any `v*` tag push. It signs the APK and AAB with the project key, verifies both with `apksigner` and `jarsigner`, and publishes a GitHub release.
+`.github/workflows/release.yml` runs on any `v*` tag push. It signs the APK and AAB with the project key, verifies both with `apksigner` and `jarsigner`, and publishes a GitHub release whose body is read from `.github/release-notes.md`.
 
 Required repository secrets:
 
@@ -197,7 +200,7 @@ git tag -a v1.0.0 -m "Release 1.0.0"
 git push origin v1.0.0
 ```
 
-The signing key is not in the repository and never should be. Keep a secure backup of the `.jks` file and its passwords — lose them and you can no longer ship updates for this application ID.
+The signing key is not in the repository and never should be. Keep a secure backup of the `.jks` file and its passwords, because losing them means you can no longer ship updates for this application ID.
 
 ### Fonts
 
@@ -209,10 +212,10 @@ The app uses the **Iran Yekan X** and **Iran Sans X** families. The license text
 
 **Mostafa Afrouzi**
 
-- Website — [afrouzi.ir/en](https://afrouzi.ir/en/?utm_source=github&utm_medium=readme_en&utm_campaign=mycard)
-- GitHub — [github.com/mostafaafrouzi](https://github.com/mostafaafrouzi)
-- LinkedIn — [linkedin.com/in/mostafaafrouzi](https://linkedin.com/in/mostafaafrouzi)
-- Other apps on Cafe Bazaar — [cafebazaar.ir/developer/057657612999](https://cafebazaar.ir/developer/057657612999)
+- Website: [afrouzi.ir/en](https://afrouzi.ir/en/?utm_source=github&utm_medium=readme_en&utm_campaign=mycard)
+- GitHub: [github.com/mostafaafrouzi](https://github.com/mostafaafrouzi)
+- LinkedIn: [linkedin.com/in/mostafaafrouzi](https://linkedin.com/in/mostafaafrouzi)
+- Other apps on Cafe Bazaar: [cafebazaar.ir/developer/057657612999](https://cafebazaar.ir/developer/057657612999)
 
 ## Contributing
 
@@ -220,4 +223,4 @@ Issues and pull requests are welcome. If a bank is missing or a BIN is wrong, ed
 
 ## License
 
-MIT — see [LICENSE](LICENSE)
+MIT, see [LICENSE](LICENSE)
