@@ -8,7 +8,7 @@
 
 <div dir="ltr">
 
-`نسخهٔ ۱.۰.۰` · اندروید ۸ (API 26) و بالاتر · MIT
+`نسخهٔ ۱.۱.۰` · اندروید ۸ (API 26) و بالاتر · MIT
 
 </div>
 
@@ -139,7 +139,7 @@ Kotlin · Jetpack Compose · Material 3 · Room + SQLCipher · DataStore · Biom
 | Package | `com.afrouzi.mycard` |
 | minSdk / targetSdk / compileSdk | 26 / 35 / 35 |
 | AGP / Kotlin | 8.7.3 / 2.0.21 |
-| versionName / versionCode | 1.0.0 / 1 |
+| versionName / versionCode | 1.1.0 / 2 |
 
 </div>
 
@@ -202,8 +202,8 @@ Secrets لازم در تنظیمات ریپازیتوری:
 | `KEY_PASSWORD` | رمز کلید |
 
 ```bash
-git tag -a v1.0.0 -m "Release 1.0.0"
-git push origin v1.0.0
+git tag -a v1.1.0 -m "Release 1.1.0"
+git push origin v1.1.0
 ```
 
 کلید امضا در مخزن نیست و نباید باشد. از فایل `.jks` و رمزهایش بکاپ امن بگیرید، چون اگر گم شوند دیگر نمی‌توانید برای همین اپلیکیشن بروزرسانی منتشر کنید.

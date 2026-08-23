@@ -12,6 +12,7 @@ import android.os.Vibrator
 import android.os.VibrationEffect
 import android.os.PersistableBundle
 import android.os.Build
+import android.view.Window
 import android.view.WindowManager
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -78,6 +79,7 @@ import com.afrouzi.mycard.data.prefs.AppFont
 import com.afrouzi.mycard.data.prefs.DigitStyle
 import com.afrouzi.mycard.data.prefs.ThemeMode
 import com.afrouzi.mycard.ui.about.AboutScreen
+import com.afrouzi.mycard.ui.cards.CardFormDraft
 import com.afrouzi.mycard.ui.cards.CardFormScreen
 import com.afrouzi.mycard.ui.cards.CardsListScreen
 import com.afrouzi.mycard.ui.components.InstagramBottomBar
@@ -101,10 +103,7 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         AppCompatDelegate.setApplicationLocales(LocaleListCompat.forLanguageTags("fa"))
         enableEdgeToEdge()
-        window.setFlags(
-            WindowManager.LayoutParams.FLAG_SECURE,
-            WindowManager.LayoutParams.FLAG_SECURE,
-        )
+        applyScreenshotBlock(window, enabled = true)
         val app = MyCardApp.from(this)
         setContent {
             MyCardAppRoot(app = app, activity = this)
@@ -124,6 +123,7 @@ private fun MyCardAppRoot(app: MyCardApp, activity: MainActivity) {
     var tab by remember { mutableStateOf(MainTab.MyCards) }
     var formType by remember { mutableStateOf<CardOwnerType?>(null) }
     var formCard by remember { mutableStateOf<BankCard?>(null) }
+    var formDraft by remember { mutableStateOf(CardFormDraft()) }
     val formSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var settingsReady by remember { mutableStateOf(false) }
     var unlocked by remember { mutableStateOf(false) }
@@ -131,9 +131,12 @@ private fun MyCardAppRoot(app: MyCardApp, activity: MainActivity) {
         object {
             @Volatile var pinEnabled: Boolean = false
             @Volatile var skipNext: Boolean = false
+            @Volatile var autoLockMinutes: Int = 0
+            @Volatile var backgroundedAt: Long = 0L
         }
     }
     lockGate.pinEnabled = settings.pinEnabled
+    lockGate.autoLockMinutes = settings.autoLockMinutes
     var lockError by remember { mutableStateOf<String?>(null) }
     var showPinSetup by remember { mutableStateOf(false) }
     var pinSetupChange by remember { mutableStateOf(false) }
@@ -169,16 +172,37 @@ private fun MyCardAppRoot(app: MyCardApp, activity: MainActivity) {
         }
     }
 
+    LaunchedEffect(settings.blockScreenshots) {
+        applyScreenshotBlock(activity.window, settings.blockScreenshots)
+    }
+
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_STOP && lockGate.pinEnabled) {
-                if (lockGate.skipNext) {
-                    lockGate.skipNext = false
-                } else {
-                    unlocked = false
-                    lockError = null
+            if (!lockGate.pinEnabled) return@LifecycleEventObserver
+            when (event) {
+                Lifecycle.Event.ON_STOP -> {
+                    if (lockGate.skipNext) {
+                        lockGate.skipNext = false
+                    } else if (lockGate.autoLockMinutes <= 0) {
+                        unlocked = false
+                        lockError = null
+                    } else {
+                        lockGate.backgroundedAt = System.currentTimeMillis()
+                    }
                 }
+                Lifecycle.Event.ON_START -> {
+                    val startedAt = lockGate.backgroundedAt
+                    lockGate.backgroundedAt = 0L
+                    if (startedAt > 0L) {
+                        val waitMs = lockGate.autoLockMinutes.coerceAtLeast(0) * 60_000L
+                        if (System.currentTimeMillis() - startedAt >= waitMs) {
+                            unlocked = false
+                            lockError = null
+                        }
+                    }
+                }
+                else -> Unit
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -370,12 +394,19 @@ private fun MyCardAppRoot(app: MyCardApp, activity: MainActivity) {
         BackHandler(enabled = formType != null) {
             formType = null
             formCard = null
+            formDraft = CardFormDraft()
         }
 
         if (settings.pinEnabled && !unlocked) {
             LockScreen(
                 biometricEnabled = settings.biometricEnabled && biometricAvailable,
                 error = lockError,
+                onTryPin = { pin ->
+                    if (app.security.verifyPin(pin)) {
+                        unlocked = true
+                        lockError = null
+                    }
+                },
                 onSubmitPin = { pin ->
                     if (app.security.verifyPin(pin)) {
                         unlocked = true
@@ -412,6 +443,7 @@ private fun MyCardAppRoot(app: MyCardApp, activity: MainActivity) {
                             tab = MainTab.MyCards
                         }
                         formCard = null
+                        formDraft = CardFormDraft()
                         formType = type
                     },
                 )
@@ -426,12 +458,18 @@ private fun MyCardAppRoot(app: MyCardApp, activity: MainActivity) {
 
                         MainTab.MyCards -> CardsListScreen(
                             title = "کارت‌های من",
-                            emptyText = "هنوز کارتی ثبت نشده است.\nبرای افزودن، دکمه وسط را بزنید.",
+                            emptyText = "هنوز کارتی ثبت نشده",
                             cards = myCards,
+                            onAdd = {
+                                formCard = null
+                                formDraft = CardFormDraft()
+                                formType = CardOwnerType.MINE
+                            },
                             onCopy = { v, l -> copy(v, l) },
                             onShare = { share(it) },
                             onEdit = {
                                 formCard = it
+                                formDraft = CardFormDraft.from(it)
                                 formType = CardOwnerType.MINE
                             },
                             onDelete = { pendingDelete = it },
@@ -451,12 +489,18 @@ private fun MyCardAppRoot(app: MyCardApp, activity: MainActivity) {
 
                         MainTab.Others -> CardsListScreen(
                             title = "کارت‌های دیگران",
-                            emptyText = "هنوز کارت دیگری ثبت نشده است.",
+                            emptyText = "هنوز کارت دیگری ثبت نشده",
                             cards = otherCards,
+                            onAdd = {
+                                formCard = null
+                                formDraft = CardFormDraft()
+                                formType = CardOwnerType.OTHERS
+                            },
                             onCopy = { v, l -> copy(v, l) },
                             onShare = { share(it) },
                             onEdit = {
                                 formCard = it
+                                formDraft = CardFormDraft.from(it)
                                 formType = CardOwnerType.OTHERS
                             },
                             onDelete = { pendingDelete = it },
@@ -506,6 +550,12 @@ private fun MyCardAppRoot(app: MyCardApp, activity: MainActivity) {
                             },
                             onToggleBiometric = { enabled ->
                                 scope.launch { app.settings.setBiometricEnabled(enabled) }
+                            },
+                            onAutoLockMinutes = { minutes ->
+                                scope.launch { app.settings.setAutoLockMinutes(minutes) }
+                            },
+                            onToggleBlockScreenshots = { enabled ->
+                                scope.launch { app.settings.setBlockScreenshots(enabled) }
                             },
                             onToggleExpiryReminder = { enabled ->
                                 if (enabled) {
@@ -558,15 +608,18 @@ private fun MyCardAppRoot(app: MyCardApp, activity: MainActivity) {
                 onDismissRequest = {
                     formType = null
                     formCard = null
+                    formDraft = CardFormDraft()
                 },
                 sheetState = formSheetState,
             ) {
                 CardFormScreen(
                     ownerType = type,
-                    initial = formCard,
+                    draft = formDraft,
+                    onDraftChange = { formDraft = it },
                     onCancel = {
                         formType = null
                         formCard = null
+                        formDraft = CardFormDraft()
                     },
                     onSave = { card ->
                         scope.launch {
@@ -574,6 +627,7 @@ private fun MyCardAppRoot(app: MyCardApp, activity: MainActivity) {
                             if (result.isSuccess) {
                                 formType = null
                                 formCard = null
+                                formDraft = CardFormDraft()
                                 tab = if (card.ownerType == CardOwnerType.MINE) MainTab.MyCards else MainTab.Others
                                 if (!settings.pinEnabled && !settings.lockPromptShown) {
                                     app.settings.setLockPromptShown(true)
@@ -880,6 +934,8 @@ private suspend fun restoreBackup(
     app.settings.setGroupByBankEnabled(payload.settings.groupByBankEnabled)
     app.settings.setCompactCardList(payload.settings.compactCardList)
     app.settings.setHapticOnCopy(payload.settings.hapticOnCopy)
+    app.settings.setBlockScreenshots(payload.settings.blockScreenshots)
+    app.settings.setAutoLockMinutes(payload.settings.autoLockMinutes)
     app.applyTheme(payload.settings.themeMode)
     if (payload.settings.expiryReminderEnabled &&
         com.afrouzi.mycard.experimental.ExperimentalFeatures.UI_ENABLED
@@ -918,4 +974,15 @@ private fun PasswordField(
         },
         modifier = Modifier.fillMaxWidth(),
     )
+}
+
+private fun applyScreenshotBlock(window: Window, enabled: Boolean) {
+    if (enabled) {
+        window.setFlags(
+            WindowManager.LayoutParams.FLAG_SECURE,
+            WindowManager.LayoutParams.FLAG_SECURE,
+        )
+    } else {
+        window.clearFlags(WindowManager.LayoutParams.FLAG_SECURE)
+    }
 }

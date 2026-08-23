@@ -32,6 +32,7 @@ fun LockScreen(
     biometricEnabled: Boolean,
     error: String?,
     onSubmitPin: (String) -> Unit,
+    onTryPin: (String) -> Unit = {},
     onBiometric: () -> Unit,
 ) {
     var pin by remember { mutableStateOf("") }
@@ -47,7 +48,11 @@ fun LockScreen(
         Spacer(modifier = Modifier.height(24.dp))
         OutlinedTextField(
             value = pin,
-            onValueChange = { pin = CardFormat.onlyDigits(it).take(8) },
+            onValueChange = {
+                val next = CardFormat.onlyDigits(it).take(8)
+                pin = next
+                if (next.length >= 4) onTryPin(next)
+            },
             label = { Text("پین") },
             singleLine = true,
             visualTransformation = PasswordVisualTransformation(),

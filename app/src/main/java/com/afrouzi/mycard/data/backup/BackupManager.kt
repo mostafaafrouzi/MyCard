@@ -138,6 +138,8 @@ object BackupManager {
         put("groupByBankEnabled", s.groupByBankEnabled)
         put("compactCardList", s.compactCardList)
         put("hapticOnCopy", s.hapticOnCopy)
+        put("blockScreenshots", s.blockScreenshots)
+        put("autoLockMinutes", s.autoLockMinutes)
     }
 
     private fun parsePayload(json: JSONObject): BackupPayload {
@@ -184,6 +186,10 @@ object BackupManager {
                 groupByBankEnabled = settingsJson.optBoolean("groupByBankEnabled", false),
                 compactCardList = settingsJson.optBoolean("compactCardList", false),
                 hapticOnCopy = settingsJson.optBoolean("hapticOnCopy", true),
+                blockScreenshots = settingsJson.optBoolean("blockScreenshots", true),
+                autoLockMinutes = com.afrouzi.mycard.data.prefs.AutoLock.clamp(
+                    settingsJson.optInt("autoLockMinutes", 0),
+                ),
             )
         } else AppSettings()
         return BackupPayload(cards, settings)

@@ -20,19 +20,27 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import com.afrouzi.mycard.data.prefs.AppFont
 import com.afrouzi.mycard.data.prefs.AppSettings
+import com.afrouzi.mycard.data.prefs.AutoLock
 import com.afrouzi.mycard.data.prefs.DigitStyle
 import com.afrouzi.mycard.data.prefs.ThemeMode
 import com.afrouzi.mycard.ui.theme.displayHintFa
@@ -50,6 +58,8 @@ fun SettingsScreen(
     onTogglePin: (Boolean) -> Unit,
     onChangePin: () -> Unit,
     onToggleBiometric: (Boolean) -> Unit,
+    onAutoLockMinutes: (Int) -> Unit,
+    onToggleBlockScreenshots: (Boolean) -> Unit,
     onToggleExpiryReminder: (Boolean) -> Unit,
     onToggleGroupByBank: (Boolean) -> Unit,
     onToggleCompactList: (Boolean) -> Unit,
@@ -153,12 +163,26 @@ fun SettingsScreen(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
+            if (settings.pinEnabled) {
+                Spacer(modifier = Modifier.height(12.dp))
+                AutoLockSection(
+                    minutes = settings.autoLockMinutes,
+                    onMinutes = onAutoLockMinutes,
+                )
+            }
+            Spacer(modifier = Modifier.height(8.dp))
+            SwitchRow(
+                title = "مسدود کردن اسکرین‌شات",
+                subtitle = "صفحه در عکس و در فهرست برنامه‌های باز دیده نمی‌شود.",
+                checked = settings.blockScreenshots,
+                onChecked = onToggleBlockScreenshots,
+            )
         }
 
         if (com.afrouzi.mycard.experimental.ExperimentalFeatures.UI_ENABLED) {
             Spacer(modifier = Modifier.height(12.dp))
             SettingsCard {
-                SectionTitle("آزمایشی")
+                SectionTitle("نمایش و اعلان")
                 Text(
                     "این گزینه‌ها را می‌توانید هر زمان خاموش کنید. پیش‌فرض یادآوری، گروه‌بندی و لیست فشرده خاموش است.",
                     style = MaterialTheme.typography.bodySmall,
@@ -301,6 +325,82 @@ private fun FontChoiceRow(
 }
 
 @Composable
+private fun AutoLockSection(
+    minutes: Int,
+    onMinutes: (Int) -> Unit,
+) {
+    val customSelected = !AutoLock.isPreset(minutes)
+    var customText by remember(minutes) {
+        mutableStateOf(
+            if (customSelected) minutes.toString() else "",
+        )
+    }
+    var customError by remember { mutableStateOf<String?>(null) }
+
+    Text("قفل خودکار", style = MaterialTheme.typography.titleSmall)
+    Text(
+        "بعد از ترک برنامه، چه زمانی دوباره پین یا اثر انگشت بخواهد.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(bottom = 4.dp),
+    )
+    AutoLock.PRESETS.forEach { preset ->
+        RadioRow(
+            label = AutoLock.labelFa(preset),
+            selected = minutes == preset && !customSelected,
+            onClick = {
+                customError = null
+                onMinutes(preset)
+            },
+        )
+    }
+    RadioRow(
+        label = "سفارشی",
+        selected = customSelected,
+        onClick = {
+            val start = if (customSelected) minutes else 10
+            customText = start.toString()
+            customError = null
+            onMinutes(start)
+        },
+    )
+    if (customSelected) {
+        OutlinedTextField(
+            value = customText,
+            onValueChange = { raw ->
+                val digits = raw.filter { it.isDigit() }.take(3)
+                customText = digits
+                val parsed = digits.toIntOrNull()
+                when {
+                    digits.isEmpty() -> customError = "عددی بین ${AutoLock.CUSTOM_MIN} تا ${AutoLock.CUSTOM_MAX} دقیقه وارد کنید"
+                    parsed == null -> customError = "زمان نامعتبر است"
+                    parsed < AutoLock.CUSTOM_MIN -> customError = "حداقل ${AutoLock.CUSTOM_MIN} دقیقه"
+                    parsed > AutoLock.CUSTOM_MAX -> customError = "حداکثر ${AutoLock.CUSTOM_MAX} دقیقه"
+                    else -> {
+                        customError = null
+                        onMinutes(parsed)
+                    }
+                }
+            },
+            label = { Text("دقیقه") },
+            singleLine = true,
+            isError = customError != null,
+            supportingText = {
+                Text(customError ?: "بین ${AutoLock.CUSTOM_MIN} تا ${AutoLock.CUSTOM_MAX} دقیقه")
+            },
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+    Text(
+        "هرچه این فاصله بیشتر باشد، اگر گوشی از دستتان برود کارت‌ها مدت بیشتری بدون قفل دیده می‌شوند. برای امنیت بیشتر، قفل فوری را انتخاب کنید.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(top = 4.dp),
+    )
+}
+
+@Composable
 private fun SectionTitle(text: String) {
     Text(text, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(bottom = 8.dp))
 }
@@ -334,7 +434,7 @@ private fun SwitchRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
-            Text(title)
+            Text(title, style = MaterialTheme.typography.titleSmall)
             if (subtitle != null) {
                 Text(
                     subtitle,

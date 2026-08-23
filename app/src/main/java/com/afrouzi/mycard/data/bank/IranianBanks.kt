@@ -1,6 +1,7 @@
 package com.afrouzi.mycard.data.bank
 
 import com.afrouzi.mycard.R
+import com.afrouzi.mycard.util.CardFormat
 
 data class BankInfo(
     val id: String,
@@ -23,7 +24,7 @@ object IranianBanks {
         ),
 
         BankInfo("melli", "بانک ملی ایران", 0xFF1E3A8AL, "ملی", listOf("603799", "170019"), R.drawable.bank_logo_melli),
-        BankInfo("sepah", "بانک سپه", 0xFF1D4ED8L, "سپه", listOf("589210", "604932"), R.drawable.bank_logo_sepah),
+        BankInfo("sepah", "بانک سپه", 0xFF1D4ED8L, "سپه", listOf("589210"), R.drawable.bank_logo_sepah),
         BankInfo("post", "پست بانک", 0xFF047857L, "پست", listOf("627760"), R.drawable.bank_logo_post),
         BankInfo("tosee_saderat", "بانک توسعه صادرات ایران", 0xFF0F766EL, "ت‌ص", listOf("627648", "207177"), R.drawable.bank_logo_tosee_saderat),
         BankInfo("sanat", "بانک صنعت و معدن", 0xFF334155L, "ص‌م", listOf("627961"), R.drawable.bank_logo_sanat),
@@ -64,11 +65,11 @@ object IranianBanks {
         BankInfo("saderat", "بانک صادرات ایران", 0xFF1E40AFL, "صاد", listOf("603769", "903769"), R.drawable.bank_logo_saderat),
         BankInfo("mellat", "بانک ملت", 0xFFB91C1CL, "ملت", listOf("610433", "991975"), R.drawable.bank_logo_mellat),
 
-        BankInfo("tejarat", "بانک تجارت", 0xFF1E3A8AL, "تج", listOf("627353", "585983")),
+        BankInfo("tejarat", "بانک تجارت", 0xFF1E3A8AL, "تج", listOf("627353", "585983"), R.drawable.bank_logo_tejarat),
         neo("digipay", "دیجی‌پی", "دیجی", "tejarat", 0xFFEF4056L, R.drawable.bank_logo_digipay),
 
-        BankInfo("shahr", "بانک شهر", 0xFFBE123CL, "شهر", listOf("502806", "504706")),
-        BankInfo("dey", "بانک دی", 0xFF0F766EL, "دی", listOf("502938")),
+        BankInfo("shahr", "بانک شهر", 0xFFBE123CL, "شهر", listOf("502806", "504706"), R.drawable.bank_logo_shahr),
+        BankInfo("dey", "بانک دی", 0xFF0F766EL, "دی", listOf("502938"), R.drawable.bank_logo_dey),
         BankInfo("ayandeh", "بانک آینده", 0xFF7C2D12L, "آی", listOf("636214"), R.drawable.bank_logo_ayandeh),
         BankInfo("iran_zamin", "بانک ایران زمین", 0xFF0369A1L, "ا‌ز", listOf("505785"), R.drawable.bank_logo_iran_zamin),
         BankInfo("gardeshgari", "بانک گردشگری", 0xFFC2410CL, "گرد", listOf("505416", "505426"), R.drawable.bank_logo_gardeshgari),
@@ -84,15 +85,15 @@ object IranianBanks {
         BankInfo("melal", "موسسه اعتباری ملل", 0xFF7C3AEDL, "ملل", listOf("606256"), R.drawable.bank_logo_melal),
         neo("metabank", "متابانک", "متا", "melal", 0xFF7C3AEDL, R.drawable.bank_logo_metabank),
 
-        BankInfo("hekmat", "بانک حکمت ایرانیان", 0xFF1E40AFL, "حک", listOf("636949"), R.drawable.bank_logo_hekmat),
-        BankInfo("ghavamin", "بانک قوامین", 0xFF166534L, "قو", listOf("639599"), R.drawable.bank_logo_ghavamin),
-        BankInfo("ansar", "بانک انصار", 0xFFB45309L, "انص", listOf("627381")),
-        BankInfo("mehr_eghtesad", "بانک مهر اقتصاد", 0xFF15803DL, "م‌ا", listOf("639370"), R.drawable.bank_logo_mehr_eghtesad),
-        BankInfo("kosar", "موسسه اعتباری کوثر", 0xFFB91C1CL, "کوثر", listOf("505801"), R.drawable.bank_logo_kosar),
-        BankInfo("noor", "موسسه اعتباری نور", 0xFF0369A1L, "نور", listOf("507677"), R.drawable.bank_logo_noor),
-        BankInfo("tosee", "موسسه اعتباری توسعه", 0xFF0F766EL, "توس", listOf("628157")),
-        BankInfo("markazi", "بانک مرکزی", 0xFF1E3A8AL, "مرک", listOf("636795", "636797")),
-        BankInfo("venezuela", "بانک مشترک ایران و ونزوئلا", 0xFFB91C1CL, "وِن", listOf("581874")),
+        BankInfo("hekmat", "بانک حکمت ایرانیان", 0xFF1E40AFL, "حک", listOf("636949"), R.drawable.bank_logo_hekmat, "sepah"),
+        BankInfo("ghavamin", "بانک قوامین", 0xFF166534L, "قو", listOf("639599"), R.drawable.bank_logo_ghavamin, "sepah"),
+        BankInfo("ansar", "بانک انصار", 0xFFB45309L, "انص", listOf("627381"), R.drawable.bank_logo_ansar, "sepah"),
+        BankInfo("mehr_eghtesad", "بانک مهر اقتصاد", 0xFF15803DL, "م‌ا", listOf("639370"), R.drawable.bank_logo_mehr_eghtesad, "sepah"),
+        BankInfo("kosar", "موسسه اعتباری کوثر", 0xFFB91C1CL, "کوثر", listOf("505801"), R.drawable.bank_logo_kosar, "sepah"),
+        BankInfo("noor", "موسسه اعتباری نور", 0xFF0369A1L, "نور", listOf("507677"), R.drawable.bank_logo_noor, "melli"),
+        BankInfo("tosee", "موسسه اعتباری توسعه", 0xFF0F766EL, "توس", listOf("628157"), R.drawable.bank_logo_tosee, "melal"),
+        BankInfo("markazi", "بانک مرکزی", 0xFF1E3A8AL, "مرک", listOf("636795", "636797"), R.drawable.bank_logo_markazi),
+        BankInfo("venezuela", "بانک مشترک ایران و ونزوئلا", 0xFFB91C1CL, "وِن", listOf("581874"), R.drawable.bank_logo_venezuela),
 
         BankInfo("wallgold", "وال‌گلد", 0xFFC9A227L, "وال", logoRes = R.drawable.bank_logo_wallgold),
     )
@@ -102,7 +103,7 @@ object IranianBanks {
     fun findById(id: String): BankInfo = byId[id] ?: all.first()
 
     fun detectFromCardNumber(digits: String): BankInfo {
-        val clean = digits.filter { it.isDigit() }
+        val clean = CardFormat.onlyDigits(digits)
         if (clean.length < 6) return all.first()
         return all
             .asSequence()

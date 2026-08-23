@@ -33,6 +33,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -73,33 +74,49 @@ import com.afrouzi.mycard.util.CardFormat
 @Composable
 fun CardFormScreen(
     ownerType: CardOwnerType,
-    initial: BankCard?,
+    draft: CardFormDraft,
+    onDraftChange: (CardFormDraft) -> Unit,
     onSave: (BankCard) -> Unit,
     onCancel: () -> Unit,
 ) {
-    val groups = CardFormat.splitCardGroups(initial?.cardNumber.orEmpty())
     fun cardValue(text: String) = TextFieldValue(text, TextRange(text.length))
-    var card1 by remember { mutableStateOf(cardValue(groups[0])) }
-    var card2 by remember { mutableStateOf(cardValue(groups[1])) }
-    var card3 by remember { mutableStateOf(cardValue(groups[2])) }
-    var card4 by remember { mutableStateOf(cardValue(groups[3])) }
+    var card1 by remember { mutableStateOf(cardValue(draft.card1)) }
+    var card2 by remember { mutableStateOf(cardValue(draft.card2)) }
+    var card3 by remember { mutableStateOf(cardValue(draft.card3)) }
+    var card4 by remember { mutableStateOf(cardValue(draft.card4)) }
     var cursorAtEndFor by remember { mutableStateOf(-1) }
-    var ownerName by remember { mutableStateOf(initial?.ownerName ?: "") }
-    var account by remember { mutableStateOf(initial?.accountNumber ?: "") }
-    var sheba by remember { mutableStateOf(CardFormat.onlyDigits(initial?.sheba.orEmpty())) }
-    var cvv2 by remember { mutableStateOf(initial?.cvv2 ?: "") }
-    var month by remember { mutableStateOf(initial?.expiryMonth ?: "") }
-    var year by remember { mutableStateOf(initial?.expiryYear ?: "") }
-    var bankId by remember {
-        mutableStateOf(
-            initial?.bankId ?: IranianBanks.detectFromCardNumber(
-                (initial?.cardNumber).orEmpty(),
-            ).id,
+    var ownerName by remember { mutableStateOf(draft.ownerName) }
+    var account by remember { mutableStateOf(draft.account) }
+    var sheba by remember { mutableStateOf(draft.sheba) }
+    var cvv2 by remember { mutableStateOf(draft.cvv2) }
+    var month by remember { mutableStateOf(draft.month) }
+    var year by remember { mutableStateOf(draft.year) }
+    var bankId by remember { mutableStateOf(draft.bankId) }
+    var bankExpanded by remember { mutableStateOf(false) }
+    var bankManual by remember { mutableStateOf(draft.bankManual) }
+    var error by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(
+        card1.text, card2.text, card3.text, card4.text,
+        ownerName, account, sheba, cvv2, month, year, bankId, bankManual,
+    ) {
+        onDraftChange(
+            draft.copy(
+                card1 = card1.text,
+                card2 = card2.text,
+                card3 = card3.text,
+                card4 = card4.text,
+                ownerName = ownerName,
+                account = account,
+                sheba = sheba,
+                cvv2 = cvv2,
+                month = month,
+                year = year,
+                bankId = bankId,
+                bankManual = bankManual,
+            ),
         )
     }
-    var bankExpanded by remember { mutableStateOf(false) }
-    var bankManual by remember { mutableStateOf(initial != null) }
-    var error by remember { mutableStateOf<String?>(null) }
 
     val focus1 = remember { FocusRequester() }
     val focus2 = remember { FocusRequester() }
@@ -202,7 +219,7 @@ fun CardFormScreen(
             .padding(bottom = 24.dp),
     ) {
         Text(
-            text = if (initial == null) "افزودن کارت" else "ویرایش کارت",
+            text = if (draft.editingId == null) "افزودن کارت" else "ویرایش کارت",
             style = MaterialTheme.typography.headlineSmall,
         )
         Text(
@@ -489,20 +506,27 @@ fun CardFormScreen(
                         return@Button
                     }
                 }
+                val resolvedBankId = if (bankManual) {
+                    bankId
+                } else {
+                    IranianBanks.detectFromCardNumber(number).id.let { detected ->
+                        if (detected != "unknown") detected else bankId
+                    }
+                }
                 val card = BankCard(
-                    id = initial?.id ?: java.util.UUID.randomUUID().toString(),
+                    id = draft.editingId ?: java.util.UUID.randomUUID().toString(),
                     ownerType = ownerType,
                     cardNumber = number,
                     ownerName = ownerName.trim(),
                     accountNumber = CardFormat.normalizeAccount(account),
                     sheba = sheba,
-                    bankId = bankId,
+                    bankId = resolvedBankId,
                     cvv2 = cvvNorm,
                     expiryMonth = monthNorm,
                     expiryYear = yearNorm,
-                    createdAt = initial?.createdAt ?: System.currentTimeMillis(),
+                    createdAt = if (draft.createdAt == 0L) System.currentTimeMillis() else draft.createdAt,
                     updatedAt = System.currentTimeMillis(),
-                    sortOrder = initial?.sortOrder ?: 0,
+                    sortOrder = draft.sortOrder,
                 )
                 onSave(card)
             },

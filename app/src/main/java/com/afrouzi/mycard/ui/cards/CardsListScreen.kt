@@ -2,11 +2,14 @@ package com.afrouzi.mycard.ui.cards
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -16,7 +19,9 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Add
 import androidx.compose.material.icons.outlined.Close
+import androidx.compose.material.icons.outlined.CreditCard
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FloatingActionButton
@@ -53,6 +58,7 @@ fun CardsListScreen(
     title: String,
     emptyText: String,
     cards: List<BankCard>,
+    onAdd: () -> Unit = {},
     onCopy: (String, String) -> Unit,
     onShare: (BankCard) -> Unit,
     onEdit: (BankCard) -> Unit,
@@ -202,16 +208,19 @@ fun CardsListScreen(
                 }
             }
             if (filtered.isEmpty()) {
-                Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                    Text(
-                        text = if (query.isNotBlank() || bankFilter != null) {
-                            "نتیجه‌ای پیدا نشد"
-                        } else {
-                            emptyText
-                        },
-                        textAlign = TextAlign.Center,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = 32.dp),
+                if (query.isNotBlank() || bankFilter != null) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        Text(
+                            text = "نتیجه‌ای پیدا نشد",
+                            textAlign = TextAlign.Center,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(horizontal = 32.dp),
+                        )
+                    }
+                } else {
+                    EmptyCardsState(
+                        title = emptyText,
+                        onAdd = onAdd,
                     )
                 }
             } else {
@@ -276,7 +285,7 @@ fun CardsListScreen(
                 }
             }
         }
-        if (!searchOpen) {
+        if (!searchOpen && cards.isNotEmpty()) {
             FloatingActionButton(
                 onClick = { searchOpen = true },
                 modifier = Modifier
@@ -289,6 +298,54 @@ fun CardsListScreen(
             ) {
                 Icon(Icons.Outlined.Search, contentDescription = "جستجوی کارت")
             }
+        }
+    }
+}
+
+@Composable
+private fun EmptyCardsState(
+    title: String,
+    onAdd: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
+    ) {
+        Icon(
+            imageVector = Icons.Outlined.CreditCard,
+            contentDescription = null,
+            modifier = Modifier.size(56.dp),
+            tint = MaterialTheme.colorScheme.primary,
+        )
+        Spacer(modifier = Modifier.height(16.dp))
+        Text(
+            text = title,
+            style = MaterialTheme.typography.titleLarge,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(modifier = Modifier.height(8.dp))
+        Text(
+            text = "برای افزودن اولین کارت، دکمهٔ + را بزنید.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        Spacer(modifier = Modifier.height(28.dp))
+        FloatingActionButton(
+            onClick = onAdd,
+            modifier = Modifier.size(68.dp),
+            shape = CircleShape,
+            containerColor = MaterialTheme.colorScheme.primary,
+            contentColor = MaterialTheme.colorScheme.onPrimary,
+        ) {
+            Icon(
+                Icons.Outlined.Add,
+                contentDescription = "افزودن کارت",
+                modifier = Modifier.size(32.dp),
+            )
         }
     }
 }

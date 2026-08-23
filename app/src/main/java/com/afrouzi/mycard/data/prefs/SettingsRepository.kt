@@ -3,6 +3,7 @@ package com.afrouzi.mycard.data.prefs
 import android.content.Context
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import kotlinx.coroutines.flow.Flow
@@ -18,6 +19,8 @@ class SettingsRepository(private val context: Context) {
         val cardDigits = stringPreferencesKey("card_digits")
         val pinEnabled = booleanPreferencesKey("pin_enabled")
         val biometricEnabled = booleanPreferencesKey("biometric_enabled")
+        val autoLockMinutes = intPreferencesKey("auto_lock_minutes")
+        val blockScreenshots = booleanPreferencesKey("block_screenshots")
         val expiryReminder = booleanPreferencesKey("exp_expiry_reminder")
         val groupByBank = booleanPreferencesKey("exp_group_by_bank")
         val compactList = booleanPreferencesKey("exp_compact_list")
@@ -40,6 +43,8 @@ class SettingsRepository(private val context: Context) {
             }.getOrDefault(DigitStyle.ENGLISH),
             pinEnabled = p[Keys.pinEnabled] ?: false,
             biometricEnabled = p[Keys.biometricEnabled] ?: false,
+            autoLockMinutes = AutoLock.clamp(p[Keys.autoLockMinutes] ?: 0),
+            blockScreenshots = p[Keys.blockScreenshots] ?: true,
             expiryReminderEnabled = p[Keys.expiryReminder] ?: false,
             groupByBankEnabled = p[Keys.groupByBank] ?: false,
             compactCardList = p[Keys.compactList] ?: false,
@@ -71,6 +76,14 @@ class SettingsRepository(private val context: Context) {
 
     suspend fun setBiometricEnabled(enabled: Boolean) {
         context.dataStore.edit { it[Keys.biometricEnabled] = enabled }
+    }
+
+    suspend fun setAutoLockMinutes(minutes: Int) {
+        context.dataStore.edit { it[Keys.autoLockMinutes] = AutoLock.clamp(minutes) }
+    }
+
+    suspend fun setBlockScreenshots(enabled: Boolean) {
+        context.dataStore.edit { it[Keys.blockScreenshots] = enabled }
     }
 
     suspend fun setExpiryReminderEnabled(enabled: Boolean) {

@@ -37,6 +37,7 @@ class MyCardApp : Application() {
         cards = CardRepository(database.cardDao())
         settings = SettingsRepository(this)
         appScope.launch {
+            cards.repairBankIdsFromBins()
             val current = settings.settings.first()
             applyTheme(current.themeMode)
             if (current.expiryReminderEnabled && ExperimentalFeatures.UI_ENABLED) {

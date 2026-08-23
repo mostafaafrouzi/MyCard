@@ -1,5 +1,6 @@
 package com.afrouzi.mycard.data
 
+import com.afrouzi.mycard.data.bank.IranianBanks
 import com.afrouzi.mycard.data.db.CardDao
 import com.afrouzi.mycard.data.model.BankCard
 import com.afrouzi.mycard.data.model.CardOwnerType
@@ -40,6 +41,25 @@ class CardRepository(private val dao: CardDao) {
     suspend fun replaceAll(cards: List<BankCard>) {
         dao.deleteAll()
         dao.upsertAll(cards)
+    }
+
+    /** Re-align stored bankId values with current BIN table (fixes legacy mis-detections). */
+    suspend fun repairBankIdsFromBins(): Int {
+        val all = dao.getAll()
+        var repaired = 0
+        all.forEach { card ->
+            val detected = IranianBanks.detectFromCardNumber(card.cardNumber).id
+            if (detected != "unknown" && detected != card.bankId) {
+                dao.upsert(
+                    card.copy(
+                        bankId = detected,
+                        updatedAt = System.currentTimeMillis(),
+                    ),
+                )
+                repaired++
+            }
+        }
+        return repaired
     }
 
     fun newId(): String = UUID.randomUUID().toString()

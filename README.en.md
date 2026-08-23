@@ -6,7 +6,7 @@ An Android app for keeping Iranian bank card numbers, IBANs (Sheba) and account 
 
 Every time someone asks for your card number, or you need to dig up the IBAN of an account, you end up scrolling through old chats and notes. MyCard keeps all of it in one encrypted place on your device: one tap to copy, one button to share.
 
-`Version 1.0.0` · Android 8 (API 26)+ · MIT
+`Version 1.1.0` · Android 8 (API 26)+ · MIT
 
 > The app's interface is Persian-only. This README is in English for developers.
 
@@ -106,6 +106,13 @@ Expiry reminders are fully local: WorkManager runs a daily check and no request 
 
 ## Changelog
 
+### 1.1.0
+
+- Audited BIN table; Persian/Arabic digit detection; repair of stored bank ids on startup
+- Official bank logos from zegond / houtan icon sets (Mellat and others corrected)
+- Merged banks keep historical identity with parent bank links
+- Configurable auto-lock delay; screenshot blocking toggle in Settings
+
 ### 1.0.0
 
 First public release. Everything described above ships in this version:
@@ -135,7 +142,7 @@ Kotlin · Jetpack Compose · Material 3 · Room + SQLCipher · DataStore · Biom
 | Package | `com.afrouzi.mycard` |
 | minSdk / targetSdk / compileSdk | 26 / 35 / 35 |
 | AGP / Kotlin | 8.7.3 / 2.0.21 |
-| versionName / versionCode | 1.0.0 / 1 |
+| versionName / versionCode | 1.1.0 / 2 |
 
 ### Project layout
 
@@ -196,8 +203,8 @@ Required repository secrets:
 | `KEY_PASSWORD` | Key password |
 
 ```bash
-git tag -a v1.0.0 -m "Release 1.0.0"
-git push origin v1.0.0
+git tag -a v1.1.0 -m "Release 1.1.0"
+git push origin v1.1.0
 ```
 
 The signing key is not in the repository and never should be. Keep a secure backup of the `.jks` file and its passwords, because losing them means you can no longer ship updates for this application ID.
