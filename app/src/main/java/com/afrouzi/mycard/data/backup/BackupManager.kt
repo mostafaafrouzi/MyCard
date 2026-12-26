@@ -7,6 +7,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
+import java.io.InputStream
 import java.security.SecureRandom
 import java.util.zip.GZIPInputStream
 import java.util.zip.GZIPOutputStream
@@ -38,8 +39,8 @@ object BackupManager {
         settings: AppSettings,
         password: String,
     ): ByteArray {
-        require(password.length >= MIN_PASSWORD_LENGTH) {
-            "رمز بکاپ باید حداقل $MIN_PASSWORD_LENGTH نویسه باشد"
+        if (password.length < MIN_PASSWORD_LENGTH) {
+            throw BackupException("رمز بکاپ باید حداقل $MIN_PASSWORD_LENGTH نویسه باشد")
         }
         val payload = JSONObject().apply {
             put("app", "mycard")
@@ -71,9 +72,8 @@ object BackupManager {
     }
 
     fun import(bytes: ByteArray, password: String): BackupPayload {
-        require(isMyCardFile(bytes)) { "فرمت فایل متعلق به کارت من نیست" }
-        require(isPasswordProtected(bytes)) { "این فایل رمز ندارد و قابل بازگردانی نیست" }
-        if (password.isBlank()) throw PasswordRequiredException()
+        if (!isMyCardFile(bytes)) throw BackupException("این فایل متعلق به کارت من نیست")
+        if (!isPasswordProtected(bytes)) throw BackupException("این فایل رمز ندارد و قابل بازگردانی نیست")
 
         val salt = bytes.copyOfRange(8, 24)
         val iv = bytes.copyOfRange(24, HEADER_SIZE)
@@ -83,10 +83,26 @@ object BackupManager {
         val compressed = try {
             cipher.doFinal(encrypted)
         } catch (_: Exception) {
-            throw IllegalArgumentException("رمز بکاپ نادرست است یا فایل آسیب دیده است")
+            throw BackupException("رمز بکاپ نادرست است یا فایل آسیب دیده است")
         }
-        val json = String(gunzip(compressed), Charsets.UTF_8)
-        return parsePayload(JSONObject(json))
+        return try {
+            parsePayload(JSONObject(String(gunzip(compressed), Charsets.UTF_8)))
+        } catch (_: Exception) {
+            throw BackupException("محتوای فایل پشتیبان قابل خواندن نیست")
+        }
+    }
+
+    /** Stops after the header when the file is not a backup, so picking a large video is harmless. */
+    fun read(input: InputStream): ByteArray {
+        val out = ByteArrayOutputStream()
+        val buffer = ByteArray(8192)
+        while (true) {
+            val count = input.read(buffer)
+            if (count < 0) break
+            out.write(buffer, 0, count)
+            if (out.size() in (HEADER_SIZE + 1)..(HEADER_SIZE + buffer.size) && !isMyCardFile(out.toByteArray())) break
+        }
+        return out.toByteArray()
     }
 
     fun isMyCardFile(bytes: ByteArray): Boolean =
@@ -195,8 +211,10 @@ object BackupManager {
         return BackupPayload(cards, settings)
     }
 
-    class PasswordRequiredException : Exception("password_required")
 }
+
+/** [message] is Persian and safe to show to the user. */
+class BackupException(override val message: String) : Exception(message)
 
 data class BackupPayload(
     val cards: List<BankCard>,

@@ -30,6 +30,7 @@
         <activity
             android:name=".ui.MainActivity"
             android:exported="true"
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|uiMode|density|fontScale|keyboard|keyboardHidden|navigation|layoutDirection|colorMode"
             android:windowSoftInputMode="adjustResize"
             android:theme="@style/Theme.MyCard">
             <intent-filter>

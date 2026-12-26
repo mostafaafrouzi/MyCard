@@ -6,7 +6,7 @@ An Android app for keeping Iranian bank card numbers, IBANs (Sheba) and account 
 
 Every time someone asks for your card number, or you need to dig up the IBAN of an account, you end up scrolling through old chats and notes. MyCard keeps all of it in one encrypted place on your device: one tap to copy, one button to share.
 
-`Version 1.1.0` · Android 8 (API 26)+ · MIT
+`Version 1.2.0` · Android 8 (API 26)+ · MIT
 
 > The app's interface is Persian-only. This README is in English for developers.
 
@@ -75,7 +75,7 @@ Found under "Experimental" in Settings:
 | Compact list | Collapses each card to a single row that expands on tap | Off |
 | Haptic on copy | Short tactile feedback after copying | On |
 
-Expiry reminders are fully local: WorkManager runs a daily check and no request ever leaves the device.
+Expiry reminders are fully local: WorkManager runs a daily check, each card is announced once per stage (the month before, the last month, after expiry), and no request ever leaves the device.
 
 ---
 
@@ -101,14 +101,15 @@ Expiry reminders are fully local: WorkManager runs a daily check and no request 
 ## Download
 
 - **GitHub Releases:** [latest release](https://github.com/mostafaafrouzi/MyCard/releases/latest)
-- **Cafe Bazaar:** coming soon
+- **Cafe Bazaar:** [MyCard](https://cafebazaar.ir/app/com.afrouzi.mycard)
+- **Myket:** [MyCard](https://myket.ir/app/com.afrouzi.mycard)
 - **Google Play:** coming soon
 
 ---
 
 ## Changelog
 
-### Unreleased
+### 1.2.0
 
 - Auto-lock is no longer skipped after a fingerprint unlock or a cancelled share
 - The fingerprint prompt opens when you return to an auto-locked app
@@ -116,6 +117,13 @@ Expiry reminders are fully local: WorkManager runs a daily check and no request 
 - If restoring a backup fails, the previous cards stay in place
 - Manually chosen neo-banks without a BIN (Hibank, Bankino, Banket, Metabank, Digipay) are kept
 - Expiry reminders treat a card as valid until the last day of its Jalali month
+- Rotating the screen or switching the theme no longer clears a half-filled form
+- A backup is reported as saved only when the file was actually written
+- The duplicate card error shows inside the form, and a suspicious card number or Sheba gets a warning
+- Expiry reminders announce each stage once instead of every day
+- A missing browser or file picker, or a broken device security key, shows a message instead of crashing
+- The PIN is masked in the dialog that turns the lock off
+- Privacy text on the About screen
 
 ### 1.1.0
 
@@ -153,7 +161,7 @@ Kotlin · Jetpack Compose · Material 3 · Room + SQLCipher · DataStore · Biom
 | Package | `com.afrouzi.mycard` |
 | minSdk / targetSdk / compileSdk | 26 / 35 / 35 |
 | AGP / Kotlin | 8.7.3 / 2.0.21 |
-| versionName / versionCode | 1.1.0 / 2 |
+| versionName / versionCode | 1.2.0 / 3 |
 
 ### Project layout
 
@@ -214,8 +222,8 @@ Required repository secrets:
 | `KEY_PASSWORD` | Key password |
 
 ```bash
-git tag -a v1.1.0 -m "Release 1.1.0"
-git push origin v1.1.0
+git tag -a v1.2.0 -m "Release 1.2.0"
+git push origin v1.2.0
 ```
 
 The signing key is not in the repository and never should be. Keep a secure backup of the `.jks` file and its passwords, because losing them means you can no longer ship updates for this application ID.

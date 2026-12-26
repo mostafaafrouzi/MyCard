@@ -1,19 +1,19 @@
 ## فارسی
 
-نسخهٔ **۱.۱.۰** — اصلاح تشخیص بانک و لوگوی رسمی بانک‌ها.
+نسخهٔ **۱.۲.۰**: قفل مطمئن‌تر، بکاپ مطمئن‌تر و رفع ایرادها.
 
-**تشخیص بانک**
-- جدول BIN بازبینی شد؛ تشخیص با ارقام فارسی و عربی هم کار می‌کند
-- کارت‌های ذخیره‌شدهٔ قبلی هنگام اجرای برنامه با BIN فعلی هم‌تراز می‌شوند
-- در فرم ویرایش و در لیست کارت، بانک از روی شمارهٔ کارت تشخیص داده می‌شود (نه فقط مقدار ذخیره‌شدهٔ قدیمی)
-- بانک‌های ادغام‌شده (مثل قوامین، انصار، حکمت) هویت تاریخی خود را نگه می‌دارند و به بانک مادر متصل‌اند
-
-**لوگوها**
-- لوگوی بانک‌ها از مجموعهٔ رسمی [zegond/logos-per-banks](https://github.com/zegond/logos-per-banks) و [houtan-rocky/iranian-banks-react-icons](https://github.com/houtan-rocky/iranian-banks-react-icons) جایگزین شد (از جمله ملت، قوامین، پارسیان، تجارت، شهر و …)
-
-**امنیت و تنظیمات**
-- زمان قفل خودکار قابل تنظیم است (فوری تا ۳۰ دقیقه، یا مقدار دلخواه)
-- مسدود کردن اسکرین‌شات از تنظیمات روشن/خاموش می‌شود
+- قفل خودکار بعد از اثر انگشت یا لغو اشتراک‌گذاری دیگر نادیده گرفته نمی‌شود
+- بعد از چند پین اشتباه، ورود با پین برای مدتی بسته می‌شود
+- اگر بازگردانی بکاپ شکست بخورد، کارت‌های قبلی سر جایشان می‌مانند
+- انتخاب دستی نئوبانک‌ها حفظ می‌شود
+- یادآوری انقضا کارت را تا آخرین روز ماه شمسی معتبر می‌داند
+- چرخش صفحه یا تغییر تم دیگر فرم نیمه‌کاره را پاک نمی‌کند
+- پیام «ذخیره شد» برای بکاپ فقط وقتی می‌آید که فایل واقعاً نوشته شده باشد
+- خطای کارت تکراری داخل خود فرم دیده می‌شود و برای شماره کارت یا شبای مشکوک هشدار می‌آید
+- یادآوری انقضا هر مرحله را یک بار خبر می‌دهد، نه هر روز
+- اگر مرورگر یا انتخابگر فایل نباشد، یا کلید امنیتی گوشی خراب شود، برنامه بسته نمی‌شود و پیام می‌دهد
+- پین در پنجرهٔ غیرفعال‌سازی قفل پوشیده است
+- متن حریم خصوصی در صفحهٔ «درباره»
 
 **حریم خصوصی:** همچنان بدون `INTERNET`، بدون تبلیغ و آنالیتیکس.
 
@@ -21,20 +21,20 @@
 
 ## English
 
-**1.1.0** — bank detection fixes and official bank logos.
+**1.2.0**: a more reliable lock, safer backups and bug fixes.
 
-**Bank detection**
-- BIN table audited; Persian and Arabic digits are supported
-- Existing saved cards are re-aligned to the current BIN table on startup
-- Edit form and card list resolve the bank from the card number (not only a stale stored id)
-- Merged banks keep their historical identity and link to the parent bank
-
-**Logos**
-- Bank logos refreshed from [zegond/logos-per-banks](https://github.com/zegond/logos-per-banks) and [houtan-rocky/iranian-banks-react-icons](https://github.com/houtan-rocky/iranian-banks-react-icons)
-
-**Security and settings**
-- Configurable auto-lock delay (immediate through 30 minutes, or a custom value)
-- Screenshot blocking can be toggled in Settings
+- Auto-lock is no longer skipped after a fingerprint unlock or a cancelled share
+- PIN entry pauses after several wrong attempts
+- If restoring a backup fails, the previous cards stay in place
+- Manually chosen neo-banks are kept
+- Expiry reminders treat a card as valid until the last day of its Jalali month
+- Rotating the screen or switching the theme no longer clears a half-filled form
+- A backup is reported as saved only when the file was actually written
+- The duplicate card error shows inside the form, and a suspicious card number or Sheba gets a warning
+- Expiry reminders announce each stage once instead of every day
+- A missing browser or file picker, or a broken device security key, shows a message instead of crashing
+- The PIN is masked in the dialog that turns the lock off
+- Privacy text on the About screen
 
 **Privacy:** still no `INTERNET` permission, no ads, no analytics.
 
@@ -44,12 +44,12 @@
 
 ## Downloads
 
-- **APK** for direct installation and Cafe Bazaar
+- **APK** for direct installation, Cafe Bazaar and Myket
 - **AAB** for Google Play Console upload
 
 Both artifacts are signed with the project release key.
 
-`com.afrouzi.mycard` · versionName 1.1.0 · versionCode 2 · minSdk 26 · targetSdk 35
+`com.afrouzi.mycard` · versionName 1.2.0 · versionCode 3 · minSdk 26 · targetSdk 35
 
 ---
 

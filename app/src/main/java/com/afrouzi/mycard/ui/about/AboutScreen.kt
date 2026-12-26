@@ -75,6 +75,30 @@ fun AboutScreen(onOpenUrl: (String) -> Unit) {
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
             elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
         ) {
+            Column(modifier = Modifier.padding(18.dp)) {
+                Text("حریم خصوصی", style = MaterialTheme.typography.titleLarge)
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    "شماره کارت، شبا، شماره حساب، CVV2 و تاریخ انقضا را فقط خود شما وارد می‌کنید و همه رمزنگاری‌شده روی همین گوشی می‌مانند. پر کردن CVV2 و تاریخ انقضا اختیاری است.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(modifier = Modifier.height(8.dp))
+                Text(
+                    "برنامه دسترسی اینترنت ندارد و چیزی برای ما یا دیگران نمی‌فرستد. اطلاعات فقط وقتی از برنامه خارج می‌شود که خودتان کپی کنید، به اشتراک بگذارید یا فایل پشتیبان بسازید. با حذف کارت یا برنامه، اطلاعات آن هم از گوشی پاک می‌شود.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(20.dp),
+            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+            elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+        ) {
             Column(
                 modifier = Modifier.padding(18.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,

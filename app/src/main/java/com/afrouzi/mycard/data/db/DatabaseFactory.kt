@@ -14,7 +14,9 @@ object DatabaseFactory {
 
     fun create(context: Context, security: SecurityStore): AppDatabase {
         System.loadLibrary("sqlcipher")
-        val passphrase = security.getOrCreateDbPassphrase()
+        val passphrase = security.getOrCreateDbPassphrase(
+            databaseExists = context.getDatabasePath(ENCRYPTED_NAME).exists(),
+        )
         migrateLegacyPlaintextIfNeeded(context, passphrase)
         val factory = SupportOpenHelperFactory(passphrase.copyOf())
         return Room.databaseBuilder(context, AppDatabase::class.java, ENCRYPTED_NAME)

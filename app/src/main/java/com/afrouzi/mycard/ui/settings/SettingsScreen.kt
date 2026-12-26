@@ -220,7 +220,7 @@ fun SettingsScreen(
         SettingsCard {
             SectionTitle("پشتیبان‌گیری")
             Text(
-                "یک فایل .mycard روی دستگاه ذخیره می‌شود. می‌توانید برای آن رمز بگذارید. بازگردانی همه کارت‌های فعلی را جایگزین می‌کند.",
+                "یک فایل .mycard روی دستگاه ذخیره می‌شود که همیشه با رمز انتخابی شما رمزنگاری می‌شود. بدون آن رمز، فایل باز نمی‌شود. بازگردانی همه کارت‌های فعلی را جایگزین می‌کند.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

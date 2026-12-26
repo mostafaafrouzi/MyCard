@@ -5,6 +5,7 @@ import android.os.SystemClock
 import android.util.Base64
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import java.security.KeyStore
 import java.security.MessageDigest
 import java.security.SecureRandom
 import javax.crypto.SecretKeyFactory
@@ -17,7 +18,7 @@ class SecurityStore(context: Context) {
 
     private val prefs = EncryptedSharedPreferences.create(
         context,
-        "mycard_secure",
+        PREFS_NAME,
         masterKey,
         EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
         EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
@@ -98,12 +99,16 @@ class SecurityStore(context: Context) {
         throttle.reset()
     }
 
-    /** Random DB passphrase kept in EncryptedSharedPreferences (not derived from PIN). */
-    fun getOrCreateDbPassphrase(): ByteArray {
+    /**
+     * Random DB passphrase kept in EncryptedSharedPreferences (not derived from PIN).
+     * Never replaced while [databaseExists]: a new one could not open the cards already saved.
+     */
+    fun getOrCreateDbPassphrase(databaseExists: Boolean): ByteArray {
         val existing = prefs.getString(KEY_DB_PASSPHRASE, null)
         if (existing != null) {
             return Base64.decode(existing, Base64.NO_WRAP)
         }
+        check(!databaseExists) { "The database passphrase is missing" }
         val bytes = ByteArray(32).also { SecureRandom().nextBytes(it) }
         prefs.edit()
             .putString(KEY_DB_PASSPHRASE, Base64.encodeToString(bytes, Base64.NO_WRAP))
@@ -117,6 +122,16 @@ class SecurityStore(context: Context) {
     }
 
     companion object {
+        private const val PREFS_NAME = "mycard_secure"
+
+        fun erase(context: Context) {
+            context.deleteSharedPreferences(PREFS_NAME)
+            KeyStore.getInstance("AndroidKeyStore").apply {
+                load(null)
+                deleteEntry(MasterKey.DEFAULT_MASTER_KEY_ALIAS)
+            }
+        }
+
         private const val KEY_PIN_SALT = "pin_salt"
         private const val KEY_PIN_HASH = "pin_hash"
         private const val KEY_PIN_LENGTH = "pin_length"
