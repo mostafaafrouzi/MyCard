@@ -25,7 +25,6 @@ data class CardFormDraft(
         fun from(card: BankCard?): CardFormDraft {
             if (card == null) return CardFormDraft()
             val groups = CardFormat.splitCardGroups(card.cardNumber)
-            val detectedId = IranianBanks.detectFromCardNumber(card.cardNumber).id
             return CardFormDraft(
                 editingId = card.id,
                 createdAt = card.createdAt,
@@ -40,8 +39,8 @@ data class CardFormDraft(
                 cvv2 = card.cvv2,
                 month = card.expiryMonth,
                 year = card.expiryYear,
-                bankId = if (detectedId != "unknown") detectedId else card.bankId.ifBlank { "unknown" },
-                bankManual = false,
+                bankId = IranianBanks.resolve(card.cardNumber, card.bankId).id,
+                bankManual = IranianBanks.isManualOnly(card.bankId),
             )
         }
     }

@@ -39,8 +39,10 @@ Search matches on cardholder name, bank name, card number, IBAN and account numb
 ### Security
 
 - **PIN** (4 to 8 digits) and **fingerprint** unlock
-- The app locks as soon as it goes to the background
-- Screenshots and recent-apps previews are blocked (`FLAG_SECURE`)
+- The app locks as soon as it goes to the background; an auto-lock delay can be set in Settings
+- When the app itself sends you elsewhere (share sheet, file picker, links), you have up to 2 minutes to come back before it locks
+- After 5 wrong PINs in a row, PIN entry is blocked for 30 seconds, and longer after each further mistake (up to 30 minutes)
+- Screenshots and recent-apps previews are blocked by default (`FLAG_SECURE`), with a toggle in Settings
 - The database is encrypted with **SQLCipher**, and its key lives in `EncryptedSharedPreferences` backed by the Android Keystore
 - The PIN is hashed with PBKDF2 and a random salt, so the PIN itself is never stored
 
@@ -105,6 +107,15 @@ Expiry reminders are fully local: WorkManager runs a daily check and no request 
 ---
 
 ## Changelog
+
+### Unreleased
+
+- Auto-lock is no longer skipped after a fingerprint unlock or a cancelled share
+- The fingerprint prompt opens when you return to an auto-locked app
+- Limit on PIN attempts
+- If restoring a backup fails, the previous cards stay in place
+- Manually chosen neo-banks without a BIN (Hibank, Bankino, Banket, Metabank, Digipay) are kept
+- Expiry reminders treat a card as valid until the last day of its Jalali month
 
 ### 1.1.0
 

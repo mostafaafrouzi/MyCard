@@ -1,9 +1,11 @@
 package com.afrouzi.mycard.security
 
 import android.content.Context
+import android.os.SystemClock
 import android.util.Base64
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import java.security.MessageDigest
 import java.security.SecureRandom
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.PBEKeySpec
@@ -21,7 +23,55 @@ class SecurityStore(context: Context) {
         EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM,
     )
 
+    private val throttle = PinThrottle(
+        store = object : PinThrottle.Store {
+            override fun load() = PinThrottle.State(
+                failures = prefs.getInt(KEY_PIN_FAILURES, 0),
+                lockedAtMs = prefs.getLong(KEY_PIN_LOCKED_AT, 0L),
+            )
+
+            // commit, not apply: a kill right after a wrong PIN must not lose the count.
+            override fun save(state: PinThrottle.State) {
+                prefs.edit()
+                    .putInt(KEY_PIN_FAILURES, state.failures)
+                    .putLong(KEY_PIN_LOCKED_AT, state.lockedAtMs)
+                    .commit()
+            }
+        },
+        elapsedMs = SystemClock::elapsedRealtime,
+    )
+
+    sealed interface PinResult {
+        data object Correct : PinResult
+        data object Wrong : PinResult
+        data class LockedOut(val remainingMs: Long) : PinResult
+    }
+
     fun hasPin(): Boolean = prefs.contains(KEY_PIN_HASH)
+
+    /** Null for PINs set before the length was recorded; filled in on the next correct entry. */
+    fun pinLength(): Int? = prefs.getInt(KEY_PIN_LENGTH, 0).takeIf { it > 0 }
+
+    fun lockoutRemainingMs(): Long = throttle.remainingMs()
+
+    /** Fingerprint unlock proves the owner is present, so earlier wrong PINs no longer count. */
+    fun clearPinFailures() = throttle.reset()
+
+    /** The only way to check a PIN, so every entry point shares one attempt limit. Slow: keep off the main thread. */
+    @Synchronized
+    fun tryPin(pin: String): PinResult {
+        val wait = throttle.remainingMs()
+        if (wait > 0L) return PinResult.LockedOut(wait)
+        // Counted before hashing, so killing the app mid-check cannot give a free guess.
+        throttle.recordFailure()
+        if (verifyPin(pin)) {
+            throttle.reset()
+            if (pinLength() == null) prefs.edit().putInt(KEY_PIN_LENGTH, pin.length).apply()
+            return PinResult.Correct
+        }
+        val next = throttle.remainingMs()
+        return if (next > 0L) PinResult.LockedOut(next) else PinResult.Wrong
+    }
 
     fun setPin(pin: String) {
         val salt = ByteArray(16).also { SecureRandom().nextBytes(it) }
@@ -29,20 +79,23 @@ class SecurityStore(context: Context) {
         prefs.edit()
             .putString(KEY_PIN_SALT, Base64.encodeToString(salt, Base64.NO_WRAP))
             .putString(KEY_PIN_HASH, Base64.encodeToString(hash, Base64.NO_WRAP))
+            .putInt(KEY_PIN_LENGTH, pin.length)
             .apply()
+        throttle.reset()
     }
 
-    fun verifyPin(pin: String): Boolean {
+    private fun verifyPin(pin: String): Boolean {
         val saltB64 = prefs.getString(KEY_PIN_SALT, null) ?: return false
         val hashB64 = prefs.getString(KEY_PIN_HASH, null) ?: return false
         val salt = Base64.decode(saltB64, Base64.NO_WRAP)
         val expected = Base64.decode(hashB64, Base64.NO_WRAP)
         val actual = hashPin(pin, salt)
-        return expected.contentEquals(actual)
+        return MessageDigest.isEqual(expected, actual)
     }
 
     fun clearPin() {
-        prefs.edit().remove(KEY_PIN_SALT).remove(KEY_PIN_HASH).apply()
+        prefs.edit().remove(KEY_PIN_SALT).remove(KEY_PIN_HASH).remove(KEY_PIN_LENGTH).apply()
+        throttle.reset()
     }
 
     /** Random DB passphrase kept in EncryptedSharedPreferences (not derived from PIN). */
@@ -66,6 +119,9 @@ class SecurityStore(context: Context) {
     companion object {
         private const val KEY_PIN_SALT = "pin_salt"
         private const val KEY_PIN_HASH = "pin_hash"
+        private const val KEY_PIN_LENGTH = "pin_length"
+        private const val KEY_PIN_FAILURES = "pin_failures"
+        private const val KEY_PIN_LOCKED_AT = "pin_locked_at"
         private const val KEY_DB_PASSPHRASE = "db_passphrase_v1"
     }
 }
