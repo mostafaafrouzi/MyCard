@@ -22,5 +22,7 @@ object ExpiryReminderScheduler {
         val wm = WorkManager.getInstance(context.applicationContext)
         wm.cancelUniqueWork(UNIQUE)
         ExpiryCheckWorker.cancelNotifications(context)
+        // Turning reminders back on should tell the user where things stand.
+        ExpiryNotices.Store(context).save(emptySet())
     }
 }

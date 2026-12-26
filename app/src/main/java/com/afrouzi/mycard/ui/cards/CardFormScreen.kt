@@ -76,7 +76,7 @@ fun CardFormScreen(
     ownerType: CardOwnerType,
     draft: CardFormDraft,
     onDraftChange: (CardFormDraft) -> Unit,
-    onSave: (BankCard) -> Unit,
+    onSave: (card: BankCard, onError: (String) -> Unit) -> Unit,
     onCancel: () -> Unit,
 ) {
     fun cardValue(text: String) = TextFieldValue(text, TextRange(text.length))
@@ -95,6 +95,7 @@ fun CardFormScreen(
     var bankExpanded by remember { mutableStateOf(false) }
     var bankManual by remember { mutableStateOf(draft.bankManual) }
     var error by remember { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
 
     LaunchedEffect(
         card1.text, card2.text, card3.text, card4.text,
@@ -306,6 +307,15 @@ fun CardFormScreen(
             }
         }
 
+        if (CardFormat.isValidCardNumber(cardDigits()) && !CardFormat.hasValidCardChecksum(cardDigits())) {
+            Text(
+                "این شماره کارت معتبر به نظر نمی‌رسد؛ رقم‌ها را دوباره بررسی کنید",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.tertiary,
+                modifier = Modifier.padding(top = 8.dp),
+            )
+        }
+
         Spacer(modifier = Modifier.height(14.dp))
         OutlinedTextField(
             value = ownerName,
@@ -347,6 +357,16 @@ fun CardFormScreen(
             },
             label = { Text("شبا بدون IR (اختیاری)") },
             leadingIcon = { Icon(Icons.Outlined.ReceiptLong, contentDescription = null) },
+            supportingText = if (sheba.length == 24 && !CardFormat.hasValidShebaChecksum(sheba)) {
+                {
+                    Text(
+                        "این شبا معتبر به نظر نمی‌رسد؛ رقم‌ها را دوباره بررسی کنید",
+                        color = MaterialTheme.colorScheme.tertiary,
+                    )
+                }
+            } else {
+                null
+            },
             visualTransformation = ShebaIrTransformation,
             modifier = Modifier
                 .fillMaxWidth()
@@ -475,7 +495,9 @@ fun CardFormScreen(
 
         Spacer(modifier = Modifier.height(20.dp))
         Button(
+            enabled = !saving,
             onClick = {
+                error = null
                 val number = cardDigits()
                 if (!CardFormat.isValidCardNumber(number)) {
                     error = "شماره کارت را کامل وارد کنید"
@@ -528,7 +550,11 @@ fun CardFormScreen(
                     updatedAt = System.currentTimeMillis(),
                     sortOrder = draft.sortOrder,
                 )
-                onSave(card)
+                saving = true
+                onSave(card) {
+                    saving = false
+                    error = it
+                }
             },
             modifier = Modifier.fillMaxWidth(),
         ) { Text("ثبت") }

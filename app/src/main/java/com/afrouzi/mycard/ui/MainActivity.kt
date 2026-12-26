@@ -1,12 +1,16 @@
 package com.afrouzi.mycard.ui
 
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipDescription
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.Color
 import android.net.Uri
+import android.database.sqlite.SQLiteException
 import android.os.Bundle
+import android.os.SystemClock
 import android.os.VibratorManager
 import android.os.Vibrator
 import android.os.VibrationEffect
@@ -18,6 +22,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.SystemBarStyle
 import androidx.activity.enableEdgeToEdge
 import androidx.appcompat.app.AppCompatActivity
 import androidx.biometric.BiometricManager
@@ -54,9 +59,11 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
@@ -68,16 +75,22 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.withResumed
 import androidx.core.content.ContextCompat
 import androidx.core.os.LocaleListCompat
 import androidx.appcompat.app.AppCompatDelegate
 import com.afrouzi.mycard.MyCardApp
+import com.afrouzi.mycard.data.backup.BackupException
 import com.afrouzi.mycard.data.backup.BackupManager
 import com.afrouzi.mycard.data.model.BankCard
 import com.afrouzi.mycard.data.model.CardOwnerType
 import com.afrouzi.mycard.data.prefs.AppFont
+import com.afrouzi.mycard.data.prefs.AppSettings
 import com.afrouzi.mycard.data.prefs.DigitStyle
 import com.afrouzi.mycard.data.prefs.ThemeMode
+import com.afrouzi.mycard.security.AutoLockGate
+import com.afrouzi.mycard.security.SecurityStore
 import com.afrouzi.mycard.ui.about.AboutScreen
 import com.afrouzi.mycard.ui.cards.CardFormDraft
 import com.afrouzi.mycard.ui.cards.CardFormScreen
@@ -87,13 +100,18 @@ import com.afrouzi.mycard.ui.components.LockSuggestionSheetContent
 import com.afrouzi.mycard.ui.components.MainTab
 import com.afrouzi.mycard.ui.lock.LockScreen
 import com.afrouzi.mycard.ui.lock.PinSetupDialogContent
+import com.afrouzi.mycard.ui.lock.lockoutMessage
 import com.afrouzi.mycard.ui.settings.SettingsScreen
+import com.afrouzi.mycard.ui.startup.StartupErrorScreen
 import com.afrouzi.mycard.ui.theme.MyCardTheme
+import com.afrouzi.mycard.ui.theme.isDark
 import com.afrouzi.mycard.util.ShareFormatter
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
@@ -106,7 +124,16 @@ class MainActivity : AppCompatActivity() {
         applyScreenshotBlock(window, enabled = true)
         val app = MyCardApp.from(this)
         setContent {
-            MyCardAppRoot(app = app, activity = this)
+            when (app.startup.collectAsState().value) {
+                MyCardApp.Startup.Opening -> Unit
+                MyCardApp.Startup.Ready -> MyCardAppRoot(app = app, activity = this)
+                MyCardApp.Startup.Failed -> MyCardTheme(settings = AppSettings()) {
+                    StartupErrorScreen(
+                        onRetry = { app.openStorage() },
+                        onErase = { lifecycleScope.launch { app.eraseStorageAndReopen() } },
+                    )
+                }
+            }
         }
     }
 }
@@ -115,7 +142,7 @@ class MainActivity : AppCompatActivity() {
 @Composable
 private fun MyCardAppRoot(app: MyCardApp, activity: MainActivity) {
     val settings by app.settings.settings.collectAsState(
-        initial = com.afrouzi.mycard.data.prefs.AppSettings(),
+        initial = AppSettings(),
     )
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
@@ -127,16 +154,11 @@ private fun MyCardAppRoot(app: MyCardApp, activity: MainActivity) {
     val formSheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var settingsReady by remember { mutableStateOf(false) }
     var unlocked by remember { mutableStateOf(false) }
-    val lockGate = remember {
-        object {
-            @Volatile var pinEnabled: Boolean = false
-            @Volatile var skipNext: Boolean = false
-            @Volatile var autoLockMinutes: Int = 0
-            @Volatile var backgroundedAt: Long = 0L
-        }
-    }
-    lockGate.pinEnabled = settings.pinEnabled
+    val lockGate = remember { AutoLockGate(SystemClock::elapsedRealtime) }
     lockGate.autoLockMinutes = settings.autoLockMinutes
+    val pinEnabledNow by rememberUpdatedState(settings.pinEnabled)
+    var checkingPin by remember { mutableStateOf(false) }
+    var lockoutSeconds by remember { mutableIntStateOf(0) }
     var lockError by remember { mutableStateOf<String?>(null) }
     var showPinSetup by remember { mutableStateOf(false) }
     var pinSetupChange by remember { mutableStateOf(false) }
@@ -176,33 +198,28 @@ private fun MyCardAppRoot(app: MyCardApp, activity: MainActivity) {
         applyScreenshotBlock(activity.window, settings.blockScreenshots)
     }
 
+    // The activity handles theme changes itself, so the system bar icons must be updated here.
+    val dark = settings.themeMode.isDark()
+    LaunchedEffect(dark) {
+        val style = SystemBarStyle.auto(Color.TRANSPARENT, Color.TRANSPARENT) { dark }
+        activity.enableEdgeToEdge(statusBarStyle = style, navigationBarStyle = style)
+    }
+
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
-            if (!lockGate.pinEnabled) return@LifecycleEventObserver
-            when (event) {
-                Lifecycle.Event.ON_STOP -> {
-                    if (lockGate.skipNext) {
-                        lockGate.skipNext = false
-                    } else if (lockGate.autoLockMinutes <= 0) {
-                        unlocked = false
-                        lockError = null
-                    } else {
-                        lockGate.backgroundedAt = System.currentTimeMillis()
-                    }
+            val mustLock = when (event) {
+                Lifecycle.Event.ON_STOP -> lockGate.onStop()
+                Lifecycle.Event.ON_START -> lockGate.onStart()
+                Lifecycle.Event.ON_RESUME -> {
+                    lockGate.onResume()
+                    false
                 }
-                Lifecycle.Event.ON_START -> {
-                    val startedAt = lockGate.backgroundedAt
-                    lockGate.backgroundedAt = 0L
-                    if (startedAt > 0L) {
-                        val waitMs = lockGate.autoLockMinutes.coerceAtLeast(0) * 60_000L
-                        if (System.currentTimeMillis() - startedAt >= waitMs) {
-                            unlocked = false
-                            lockError = null
-                        }
-                    }
-                }
-                else -> Unit
+                else -> false
+            }
+            if (mustLock && pinEnabledNow) {
+                unlocked = false
+                lockError = null
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -236,21 +253,28 @@ private fun MyCardAppRoot(app: MyCardApp, activity: MainActivity) {
     val createBackupLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("application/octet-stream"),
     ) { uri ->
+        val password = backupPassword
+        backupPassword = ""
+        backupPasswordRepeat = ""
         if (uri == null) return@rememberLauncherForActivityResult
         scope.launch {
-            try {
-                val cards = withContext(Dispatchers.IO) { app.cards.getAll() }
+            val message = try {
+                val cards = app.cards.getAll()
                 val currentSettings = app.settings.settings.first()
-                val bytes = BackupManager.export(cards, currentSettings, backupPassword)
                 withContext(Dispatchers.IO) {
-                    activity.contentResolver.openOutputStream(uri)?.use { it.write(bytes) }
+                    val bytes = BackupManager.export(cards, currentSettings, password)
+                    // "wt" truncates: leftovers of a longer file being replaced would corrupt the backup.
+                    val output = activity.contentResolver.openOutputStream(uri, "wt")
+                        ?: throw IOException("The provider returned no stream")
+                    output.use { it.write(bytes) }
                 }
-                backupPassword = ""
-                backupPasswordRepeat = ""
-                snackbar.showSnackbar("بکاپ رمزگذاری‌شده ذخیره شد")
+                "بکاپ رمزگذاری‌شده ذخیره شد"
+            } catch (e: BackupException) {
+                e.message
             } catch (e: Exception) {
-                snackbar.showSnackbar(e.message ?: "خطا در بکاپ")
+                "بکاپ ذخیره نشد. دوباره تلاش کنید یا محل دیگری را انتخاب کنید"
             }
+            snackbar.showSnackbar(message)
         }
     }
 
@@ -261,8 +285,9 @@ private fun MyCardAppRoot(app: MyCardApp, activity: MainActivity) {
         scope.launch {
             try {
                 val bytes = withContext(Dispatchers.IO) {
-                    activity.contentResolver.openInputStream(uri)?.use { it.readBytes() }
-                } ?: return@launch
+                    activity.contentResolver.openInputStream(uri)?.use { BackupManager.read(it) }
+                        ?: throw IOException("The provider returned no stream")
+                }
                 when {
                     !BackupManager.isMyCardFile(bytes) ->
                         snackbar.showSnackbar("این فایل متعلق به کارت من نیست")
@@ -274,7 +299,7 @@ private fun MyCardAppRoot(app: MyCardApp, activity: MainActivity) {
                     }
                 }
             } catch (e: Exception) {
-                snackbar.showSnackbar(e.message ?: "خطا در بازگردانی")
+                snackbar.showSnackbar("فایل خوانده نشد. دوباره تلاش کنید")
             }
         }
     }
@@ -331,6 +356,32 @@ private fun MyCardAppRoot(app: MyCardApp, activity: MainActivity) {
         }
     }
 
+    /** Checks a PIN off the main thread; [onWrong] gets the message to show. */
+    fun checkPin(pin: String, onCorrect: suspend () -> Unit, onWrong: (String) -> Unit) {
+        if (checkingPin) return
+        // Too short to be a PIN, so it should not use up an attempt.
+        if (pin.length < 4) return onWrong("پین نادرست است")
+        checkingPin = true
+        scope.launch {
+            val result = try {
+                withContext(Dispatchers.Default) { app.security.tryPin(pin) }
+            } finally {
+                checkingPin = false
+            }
+            when (result) {
+                SecurityStore.PinResult.Correct -> onCorrect()
+                SecurityStore.PinResult.Wrong -> {
+                    vibrateError()
+                    onWrong("پین نادرست است")
+                }
+                is SecurityStore.PinResult.LockedOut -> {
+                    vibrateError()
+                    onWrong(lockoutMessage(secondsCeil(result.remainingMs)))
+                }
+            }
+        }
+    }
+
     fun startLockSetup() {
         showLockSuggestion = false
         pinSetupChange = false
@@ -339,13 +390,21 @@ private fun MyCardAppRoot(app: MyCardApp, activity: MainActivity) {
         showPinSetup = true
     }
 
-    fun openExternalUrl(url: String) {
-        lockGate.skipNext = true
+    /** Opens another app, which the phone may not have. */
+    fun leaveTo(missingAppMessage: String, open: () -> Unit) {
+        try {
+            open()
+            lockGate.expectExternalTrip()
+        } catch (_: ActivityNotFoundException) {
+            Toast.makeText(activity, missingAppMessage, Toast.LENGTH_LONG).show()
+        }
+    }
+
+    fun openExternalUrl(url: String) = leaveTo("مرورگری برای باز کردن این نشانی پیدا نشد") {
         activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
     }
 
-    fun share(card: BankCard) {
-        lockGate.skipNext = true
+    fun share(card: BankCard) = leaveTo("برنامه‌ای برای اشتراک‌گذاری پیدا نشد") {
         val text = ShareFormatter.build(card)
         val intent = Intent(Intent.ACTION_SEND).apply {
             type = "text/plain"
@@ -355,13 +414,13 @@ private fun MyCardAppRoot(app: MyCardApp, activity: MainActivity) {
     }
 
     fun showBiometric() {
-        lockGate.skipNext = true
         val executor = ContextCompat.getMainExecutor(activity)
         val prompt = BiometricPrompt(
             activity,
             executor,
             object : BiometricPrompt.AuthenticationCallback() {
                 override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult) {
+                    app.security.clearPinFailures()
                     unlocked = true
                     lockError = null
                 }
@@ -398,28 +457,41 @@ private fun MyCardAppRoot(app: MyCardApp, activity: MainActivity) {
         }
 
         if (settings.pinEnabled && !unlocked) {
+            LaunchedEffect(checkingPin) {
+                if (checkingPin) return@LaunchedEffect
+                do {
+                    lockoutSeconds = secondsCeil(app.security.lockoutRemainingMs())
+                    // The countdown replaces the error; don't bring the stale one back afterwards.
+                    if (lockoutSeconds > 0) lockError = null
+                    delay(500)
+                } while (lockoutSeconds > 0)
+            }
             LockScreen(
                 biometricEnabled = settings.biometricEnabled && biometricAvailable,
                 error = lockError,
-                onTryPin = { pin ->
-                    if (app.security.verifyPin(pin)) {
-                        unlocked = true
-                        lockError = null
-                    }
-                },
+                pinLength = remember { app.security.pinLength() },
+                lockoutSeconds = lockoutSeconds,
+                checking = checkingPin,
                 onSubmitPin = { pin ->
-                    if (app.security.verifyPin(pin)) {
-                        unlocked = true
-                        lockError = null
-                    } else {
-                        vibrateError()
-                        lockError = "پین نادرست است"
-                    }
+                    lockError = null
+                    checkPin(
+                        pin = pin,
+                        onCorrect = {
+                            // The app may have been left while the PIN was being checked.
+                            if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+                                unlocked = true
+                            }
+                        },
+                        onWrong = { lockError = it },
+                    )
                 },
                 onBiometric = { showBiometric() },
             )
             LaunchedEffect(Unit) {
-                if (settings.biometricEnabled && biometricAvailable) showBiometric()
+                if (settings.biometricEnabled && biometricAvailable) {
+                    // Locking happens while stopped, and the prompt refuses to open until resumed.
+                    lifecycleOwner.lifecycle.withResumed { showBiometric() }
+                }
             }
             return@MyCardTheme
         }
@@ -621,9 +693,13 @@ private fun MyCardAppRoot(app: MyCardApp, activity: MainActivity) {
                         formCard = null
                         formDraft = CardFormDraft()
                     },
-                    onSave = { card ->
+                    onSave = { card, onError ->
                         scope.launch {
-                            val result = app.cards.save(card)
+                            val result = try {
+                                app.cards.save(card)
+                            } catch (e: SQLiteException) {
+                                Result.failure(IllegalStateException("کارت ذخیره نشد. دوباره تلاش کنید"))
+                            }
                             if (result.isSuccess) {
                                 formType = null
                                 formCard = null
@@ -636,7 +712,7 @@ private fun MyCardAppRoot(app: MyCardApp, activity: MainActivity) {
                                     snackbar.showSnackbar("ذخیره شد")
                                 }
                             } else {
-                                snackbar.showSnackbar(result.exceptionOrNull()?.message ?: "خطا")
+                                onError(result.exceptionOrNull()?.message ?: "خطا")
                             }
                         }
                     },
@@ -715,18 +791,12 @@ private fun MyCardAppRoot(app: MyCardApp, activity: MainActivity) {
                         offerBiometricAfterPin = false
                     },
                     onConfirm = { current, newPin ->
-                        if (pinSetupChange) {
-                            if (current == null || !app.security.verifyPin(current)) {
-                                pinSetupError = "پین فعلی نادرست است"
-                                return@PinSetupDialogContent
-                            }
-                        }
-                        app.security.setPin(newPin)
-                        val offerBiometric = offerBiometricAfterPin &&
-                            biometricAvailable &&
-                            !settings.biometricEnabled
-                        offerBiometricAfterPin = false
-                        scope.launch {
+                        suspend fun saveNewPin() {
+                            withContext(Dispatchers.Default) { app.security.setPin(newPin) }
+                            val offerBiometric = offerBiometricAfterPin &&
+                                biometricAvailable &&
+                                !settings.biometricEnabled
+                            offerBiometricAfterPin = false
                             app.settings.setPinEnabled(true)
                             showPinSetup = false
                             pinSetupError = null
@@ -735,6 +805,15 @@ private fun MyCardAppRoot(app: MyCardApp, activity: MainActivity) {
                             } else {
                                 snackbar.showSnackbar("پین ذخیره شد")
                             }
+                        }
+                        if (pinSetupChange) {
+                            checkPin(
+                                pin = current.orEmpty(),
+                                onCorrect = { saveNewPin() },
+                                onWrong = { pinSetupError = it },
+                            )
+                        } else {
+                            scope.launch { saveNewPin() }
                         }
                     },
                 )
@@ -800,8 +879,7 @@ private fun MyCardAppRoot(app: MyCardApp, activity: MainActivity) {
                             backupPasswordDialog = false
                             backupPasswordVisible = false
                             val name = "mycard-backup-${SimpleDateFormat("yyyyMMdd-HHmmss", Locale.US).format(Date())}.mycard"
-                            lockGate.skipNext = true
-                            createBackupLauncher.launch(name)
+                            leaveTo(NO_FILE_PICKER) { createBackupLauncher.launch(name) }
                         },
                     ) { Text("ادامه") }
                 },
@@ -824,6 +902,8 @@ private fun MyCardAppRoot(app: MyCardApp, activity: MainActivity) {
                             onValueChange = { disablePinInput = com.afrouzi.mycard.util.CardFormat.onlyDigits(it).take(8) },
                             label = { Text("پین") },
                             singleLine = true,
+                            visualTransformation = PasswordVisualTransformation(),
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword),
                             modifier = Modifier.fillMaxWidth(),
                         )
                         disablePinError?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -831,8 +911,9 @@ private fun MyCardAppRoot(app: MyCardApp, activity: MainActivity) {
                 },
                 confirmButton = {
                     TextButton(onClick = {
-                        if (app.security.verifyPin(disablePinInput)) {
-                            scope.launch {
+                        checkPin(
+                            pin = disablePinInput,
+                            onCorrect = {
                                 app.settings.setPinEnabled(false)
                                 app.settings.setBiometricEnabled(false)
                                 app.security.clearPin()
@@ -840,11 +921,9 @@ private fun MyCardAppRoot(app: MyCardApp, activity: MainActivity) {
                                 disablePinInput = ""
                                 unlocked = true
                                 snackbar.showSnackbar("قفل پین غیرفعال شد")
-                            }
-                        } else {
-                            vibrateError()
-                            disablePinError = "پین نادرست است"
-                        }
+                            },
+                            onWrong = { disablePinError = it },
+                        )
                     }) { Text("تأیید") }
                 },
                 dismissButton = {
@@ -861,8 +940,9 @@ private fun MyCardAppRoot(app: MyCardApp, activity: MainActivity) {
                 confirmButton = {
                     TextButton(onClick = {
                         restoreConfirmDialog = false
-                        lockGate.skipNext = true
-                        openBackupLauncher.launch(arrayOf("*/*", "application/octet-stream"))
+                        leaveTo(NO_FILE_PICKER) {
+                            openBackupLauncher.launch(arrayOf("*/*", "application/octet-stream"))
+                        }
                     }) { Text("ادامه") }
                 },
                 dismissButton = {
@@ -902,8 +982,10 @@ private fun MyCardAppRoot(app: MyCardApp, activity: MainActivity) {
                                 scope.launch {
                                     try {
                                         restoreBackup(app, bytes, password, snackbar)
+                                    } catch (e: BackupException) {
+                                        snackbar.showSnackbar(e.message)
                                     } catch (e: Exception) {
-                                        snackbar.showSnackbar(e.message ?: "خطا در بازگردانی")
+                                        snackbar.showSnackbar("بازگردانی انجام نشد")
                                     }
                                 }
                             }
@@ -917,6 +999,10 @@ private fun MyCardAppRoot(app: MyCardApp, activity: MainActivity) {
         }
     }
 }
+
+private const val NO_FILE_PICKER = "برنامه‌ای برای انتخاب فایل روی گوشی پیدا نشد"
+
+private fun secondsCeil(ms: Long): Int = ((ms + 999) / 1000).toInt()
 
 private suspend fun restoreBackup(
     app: MyCardApp,

@@ -114,6 +114,18 @@ object IranianBanks {
             ?: all.first()
     }
 
+    /**
+     * Banks without a BIN of their own can never be detected from a number, so a stored id like
+     * that is always the user's own choice and must win over the BIN.
+     */
+    fun isManualOnly(id: String): Boolean = findById(id).let { it.id != "unknown" && it.bins.isEmpty() }
+
+    /** The bank to show for a saved card: a manual-only choice, then the BIN, then the stored id. */
+    fun resolve(cardNumber: String, storedId: String): BankInfo {
+        if (isManualOnly(storedId)) return findById(storedId)
+        return detectFromCardNumber(cardNumber).takeIf { it.id != "unknown" } ?: findById(storedId)
+    }
+
     private fun neo(
         id: String,
         nameFa: String,

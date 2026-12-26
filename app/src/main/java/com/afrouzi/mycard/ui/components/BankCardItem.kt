@@ -69,9 +69,7 @@ fun BankCardItem(
     showDragHandle: Boolean = true,
 ) {
     val settings = LocalAppSettings.current
-    val bank = IranianBanks.detectFromCardNumber(card.cardNumber).let { detected ->
-        if (detected.id != "unknown") detected else IranianBanks.findById(card.bankId)
-    }
+    val bank = IranianBanks.resolve(card.cardNumber, card.bankId)
     val bankColor = Color(bank.colorHex)
     val cardDigitsRaw = CardFormat.formatCardNumberDisplay(card.cardNumber)
     val cardDigits = DigitDisplay.forDisplay(

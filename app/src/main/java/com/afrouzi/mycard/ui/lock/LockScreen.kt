@@ -31,11 +31,22 @@ import com.afrouzi.mycard.util.CardFormat
 fun LockScreen(
     biometricEnabled: Boolean,
     error: String?,
+    pinLength: Int?,
+    lockoutSeconds: Int,
+    checking: Boolean,
     onSubmitPin: (String) -> Unit,
-    onTryPin: (String) -> Unit = {},
     onBiometric: () -> Unit,
 ) {
     var pin by remember { mutableStateOf("") }
+    val canEnter = lockoutSeconds <= 0 && !checking
+
+    fun submit() {
+        if (!canEnter || pin.length < 4) return
+        val entered = pin
+        pin = ""
+        onSubmitPin(entered)
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -50,8 +61,10 @@ fun LockScreen(
             value = pin,
             onValueChange = {
                 val next = CardFormat.onlyDigits(it).take(8)
+                val grew = next.length > pin.length
                 pin = next
-                if (next.length >= 4) onTryPin(next)
+                // Every check counts as an attempt, so only a full-length PIN submits itself.
+                if (grew && next.length == pinLength) submit()
             },
             label = { Text("پین") },
             singleLine = true,
@@ -61,24 +74,30 @@ fun LockScreen(
                 imeAction = ImeAction.Done,
             ),
             keyboardActions = KeyboardActions(
-                onDone = { if (pin.length >= 4) onSubmitPin(pin) },
+                onDone = { submit() },
             ),
             modifier = Modifier.fillMaxWidth(),
         )
-        error?.let {
+        val message = if (lockoutSeconds > 0) lockoutMessage(lockoutSeconds) else error
+        message?.let {
             Spacer(modifier = Modifier.height(8.dp))
             Text(it, color = MaterialTheme.colorScheme.error)
         }
         Spacer(modifier = Modifier.height(16.dp))
         Button(
-            onClick = { onSubmitPin(pin) },
+            onClick = { submit() },
             modifier = Modifier.fillMaxWidth(),
-            enabled = pin.length >= 4,
+            enabled = canEnter && pin.length >= 4,
         ) { Text("ورود") }
         if (biometricEnabled) {
             TextButton(onClick = onBiometric) { Text("ورود با اثر انگشت") }
         }
     }
+}
+
+fun lockoutMessage(seconds: Int): String {
+    val wait = if (seconds < 60) "$seconds ثانیه" else "${(seconds + 59) / 60} دقیقه"
+    return "تلاش ناموفق زیاد بود. $wait دیگر دوباره امتحان کنید"
 }
 
 @Composable

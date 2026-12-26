@@ -49,15 +49,18 @@ private val DarkColors = darkColorScheme(
 )
 
 @Composable
+fun ThemeMode.isDark(): Boolean = when (this) {
+    ThemeMode.LIGHT -> false
+    ThemeMode.DARK -> true
+    ThemeMode.SYSTEM -> isSystemInDarkTheme()
+}
+
+@Composable
 fun MyCardTheme(
     settings: AppSettings,
     content: @Composable () -> Unit,
 ) {
-    val dark = when (settings.themeMode) {
-        ThemeMode.LIGHT -> false
-        ThemeMode.DARK -> true
-        ThemeMode.SYSTEM -> isSystemInDarkTheme()
-    }
+    val dark = settings.themeMode.isDark()
     val colors = if (dark) DarkColors else LightColors
     val uiFamily = uiFontFamily(settings.font, settings.generalDigits)
     val latinFamily = latinDigitFamily(settings.font)

@@ -19,6 +19,8 @@ import com.afrouzi.mycard.data.model.CardOwnerType
 import com.afrouzi.mycard.experimental.ExperimentalFeatures
 import com.afrouzi.mycard.ui.MainActivity
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 class ExpiryCheckWorker(
     context: Context,
@@ -28,24 +30,35 @@ class ExpiryCheckWorker(
     override suspend fun doWork(): Result {
         if (!ExperimentalFeatures.UI_ENABLED) return Result.success()
         val app = MyCardApp.from(applicationContext)
+        if (app.startup.first { it != MyCardApp.Startup.Opening } == MyCardApp.Startup.Failed) return Result.success()
+        return checkLock.withLock { check(app) }
+    }
+
+    private suspend fun check(app: MyCardApp): Result {
         val settings = app.settings.settings.first()
         if (!settings.expiryReminderEnabled) {
             cancelNotifications(applicationContext)
             return Result.success()
         }
+        // Not recorded as shown, so the reminder still arrives once notifications are allowed again.
+        if (!NotificationManagerCompat.from(applicationContext).areNotificationsEnabled()) return Result.success()
         if (!canNotify(applicationContext)) return Result.success()
 
         val due = app.cards.getAll()
             .filter { it.ownerType == CardOwnerType.MINE }
             .mapNotNull { card ->
                 val months = ExpiryDates.monthsUntilExpiry(card) ?: return@mapNotNull null
-                if (months <= 1) card to months else null
+                if (ExpiryNotices.isDue(months)) card to months else null
             }
 
         if (due.isEmpty()) {
             cancelNotifications(applicationContext)
             return Result.success()
         }
+
+        val shown = ExpiryNotices.Store(applicationContext)
+        val toShow = ExpiryNotices.newFirst(due, shown.load())
+        if (toShow.isEmpty()) return Result.success()
 
         ensureChannel(applicationContext)
         val nm = NotificationManagerCompat.from(applicationContext)
@@ -58,7 +71,7 @@ class ExpiryCheckWorker(
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        val lines = due.map { (card, months) ->
+        val lines = toShow.map { (card, months) ->
             val bank = IranianBanks.findById(card.bankId).nameFa
             val last4 = ExpiryDates.last4(card)
             val whenText = when {
@@ -95,11 +108,15 @@ class ExpiryCheckWorker(
             ) == PackageManager.PERMISSION_GRANTED
         ) {
             nm.notify(NOTIFICATION_ID, builder.build())
+            shown.save(toShow.mapTo(mutableSetOf()) { (card, months) -> ExpiryNotices.keyOf(card, months) })
         }
         return Result.success()
     }
 
     companion object {
+        /** The daily and the on-demand check may run together; only one may show a given notice. */
+        private val checkLock = Mutex()
+
         const val CHANNEL_ID = "card_expiry"
         const val NOTIFICATION_ID = 4101
 

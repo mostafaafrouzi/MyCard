@@ -32,27 +32,20 @@ class CardRepository(private val dao: CardDao) {
 
     suspend fun delete(card: BankCard) = dao.delete(card)
 
-    suspend fun reorder(orderedIds: List<String>) {
-        orderedIds.forEachIndexed { index, id ->
-            dao.updateSortOrder(id, index)
-        }
-    }
+    suspend fun reorder(orderedIds: List<String>) = dao.updateSortOrders(orderedIds)
 
-    suspend fun replaceAll(cards: List<BankCard>) {
-        dao.deleteAll()
-        dao.upsertAll(cards)
-    }
+    suspend fun replaceAll(cards: List<BankCard>) = dao.replaceAll(cards)
 
     /** Re-align stored bankId values with current BIN table (fixes legacy mis-detections). */
     suspend fun repairBankIdsFromBins(): Int {
         val all = dao.getAll()
         var repaired = 0
         all.forEach { card ->
-            val detected = IranianBanks.detectFromCardNumber(card.cardNumber).id
-            if (detected != "unknown" && detected != card.bankId) {
+            val resolved = IranianBanks.resolve(card.cardNumber, card.bankId).id
+            if (resolved != "unknown" && resolved != card.bankId) {
                 dao.upsert(
                     card.copy(
-                        bankId = detected,
+                        bankId = resolved,
                         updatedAt = System.currentTimeMillis(),
                     ),
                 )

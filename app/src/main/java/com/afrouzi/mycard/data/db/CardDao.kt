@@ -5,6 +5,7 @@ import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
 import com.afrouzi.mycard.data.model.BankCard
 import com.afrouzi.mycard.data.model.CardOwnerType
@@ -44,4 +45,16 @@ interface CardDao {
 
     @Query("UPDATE cards SET sortOrder = :order WHERE id = :id")
     suspend fun updateSortOrder(id: String, order: Int)
+
+    /** All or nothing: if inserting fails, the previous cards stay in place. */
+    @Transaction
+    suspend fun replaceAll(cards: List<BankCard>) {
+        deleteAll()
+        upsertAll(cards)
+    }
+
+    @Transaction
+    suspend fun updateSortOrders(orderedIds: List<String>) {
+        orderedIds.forEachIndexed { index, id -> updateSortOrder(id, index) }
+    }
 }

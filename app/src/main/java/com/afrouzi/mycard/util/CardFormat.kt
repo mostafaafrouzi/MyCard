@@ -29,6 +29,22 @@ object CardFormat {
 
     fun isValidCardNumber(digits: String): Boolean = onlyDigits(digits).length == 16
 
+    /** Luhn check. Used to warn about typos, not to reject: some issuers may not follow it. */
+    fun hasValidCardChecksum(digits: String): Boolean {
+        val sum = onlyDigits(digits).reversed().mapIndexed { index, ch ->
+            val digit = ch - '0'
+            if (index % 2 == 0) digit else (digit * 2).let { if (it > 9) it - 9 else it }
+        }.sum()
+        return sum % 10 == 0
+    }
+
+    /** IBAN mod-97 check for the 24 digits after "IR" (I = 18, R = 27). */
+    fun hasValidShebaChecksum(digits: String): Boolean {
+        val d = onlyDigits(digits)
+        if (d.length != 24) return false
+        return (d.drop(2) + "1827" + d.take(2)).fold(0) { rest, ch -> (rest * 10 + (ch - '0')) % 97 } == 1
+    }
+
     fun isValidShebaBody(digits: String): Boolean {
         val d = onlyDigits(digits)
         return d.isEmpty() || d.length == 24
